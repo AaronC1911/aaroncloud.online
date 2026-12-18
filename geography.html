@@ -1,15 +1,139 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AaronCloud — Geography</title>
-<link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/geography.css">
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Practice world geography with an interactive country map on AaronCloud.">
+  <title>Geography — AaronCloud</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="geography.css">
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="index.html">Aaron<span>Cloud</span></a>
+      <nav aria-label="Main navigation">
+        <a href="index.html">Home</a>
+        <a href="games.html">Games</a>
+        <a href="about.html">About</a>
+        <a class="nav-cta" href="geography.html" aria-current="page">Geography</a>
+      </nav>
+    </div>
+  </header>
 
-</head><body><header><div class="wrap nav"><a class="brand" href="index.html">Aaron<span>Cloud</span></a><nav><a href="index.html">Home</a><a href="games.html">Games</a><a href="about.html">About</a></nav><a class="nav-cta" href="geography.html">Play geography</a></div></header>
-<main class="wrap"><section class="page-hero geo-hero"><div class="eyebrow">Geography game</div><h1>Find countries<br><span class="shine">on the map.</span></h1><p>Choose a region, start a round, and click each country as it comes up. Keep an eye on your accuracy and see how quickly you can finish.</p></section>
-<section class="game-shell geo-shell"><div class="geo-topline"><div><div class="geo-label">Choose a map</div><div class="region-tabs" id="regionTabs"><button data-region="world" class="active">World</button><button data-region="africa">Africa</button><button data-region="asia">Asia</button><button data-region="europe">Europe</button><button data-region="northAmerica">North America</button><button data-region="southAmerica">South America</button><button data-region="oceania">Oceania</button></div></div><div class="geo-actions"><button id="startRound" class="geo-primary">Start Round</button><button id="restartRound">Restart Round</button><button id="resetMap">Reset Map View</button></div></div>
-<div class="quiz-hud"><div class="target-box"><span class="hud-label">Find this country</span><strong id="target">Press Start Round</strong><small id="feedback">Select a region above, then start playing.</small></div><div class="hud-stats"><div><span class="hud-label">Accuracy</span><strong id="accuracy">—</strong></div><div><span class="hud-label">Progress</span><strong id="progress">0 / 0</strong></div><div><span class="hud-label">Remaining</span><strong id="remaining">—</strong></div><div><span class="hud-label">Time</span><strong id="timer">00:00</strong></div></div></div>
-<div class="map-tools"><span>Scroll to zoom · Drag to move</span><div><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div></div>
-<div class="map-frame" id="mapFrame"><div id="mapLoading" class="map-state">Checking D3 and TopoJSON libraries...</div><svg id="map" viewBox="0 0 1100 620" role="img" aria-label="Clickable country map"></svg><div id="mapError" class="map-state map-error" hidden><p id="mapErrorText"></p><button id="retryMap" type="button">Retry</button></div></div><div id="roundSummary" class="round-summary" hidden></div><div class="map-legend"><span><i class="legend-land"></i> Country</span><span><i class="legend-first"></i> First try</span><span><i class="legend-second"></i> Second try</span><span><i class="legend-third"></i> Third try</span><span><i class="legend-missed"></i> Revealed after 3 misses</span></div></section></main>
-<footer><div class="wrap foot"><span>AaronCloud · Made for fun by Aaron</span><span>More little projects coming as I make them.</span></div></footer>
-<script src="assets/vendor/d3.min.js"></script>
-<script src="assets/vendor/topojson-client.min.js"></script>
-<script src="assets/vendor/world-data.js"></script>
-<script src="assets/js/geography.js"></script></body></html>
+  <main>
+    <section class="wrap page-hero geo-page-hero">
+      <div class="eyebrow">Explore the world</div>
+      <h1>Geography <span class="shine">challenge.</span></h1>
+      <p>Find countries on a clean, interactive map. Practice the whole world or focus on one region, then switch to Learn mode to explore at your own pace.</p>
+    </section>
+
+    <section class="wrap geo-game-shell" aria-label="Geography game">
+      <div class="geo-toolbar">
+        <div class="geo-toolbar-block region-block">
+          <div class="toolbar-label">Region</div>
+          <div class="tab-row" id="regionTabs" role="group" aria-label="Choose a map region">
+            <button class="geo-tab is-active" type="button" data-region="world" aria-pressed="true">World</button>
+            <button class="geo-tab" type="button" data-region="africa" aria-pressed="false">Africa</button>
+            <button class="geo-tab" type="button" data-region="asia" aria-pressed="false">Asia</button>
+            <button class="geo-tab" type="button" data-region="europe" aria-pressed="false">Europe</button>
+            <button class="geo-tab" type="button" data-region="northAmerica" aria-pressed="false">North America</button>
+            <button class="geo-tab" type="button" data-region="southAmerica" aria-pressed="false">South America</button>
+            <button class="geo-tab" type="button" data-region="oceania" aria-pressed="false">Oceania</button>
+          </div>
+        </div>
+        <div class="geo-toolbar-block mode-block">
+          <div class="toolbar-label">Mode</div>
+          <div class="tab-row mode-tabs" id="modeTabs" role="group" aria-label="Choose play mode">
+            <button class="geo-tab is-active" type="button" data-mode="quiz" aria-pressed="true">Quiz</button>
+            <button class="geo-tab" type="button" data-mode="learn" aria-pressed="false">Learn</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="quiz-hud" aria-label="Round status">
+        <div class="quiz-prompt">
+          <div class="prompt-kicker" id="promptLabel">Find this country</div>
+          <div class="target-line" aria-live="polite">
+            <span id="targetCountry">Loading map data…</span>
+          </div>
+          <div class="feedback-line" id="feedback" role="status" aria-live="polite">Preparing the map…</div>
+        </div>
+
+        <div class="hud-stats" aria-live="polite">
+          <div class="hud-stat"><span>Score</span><strong id="score">0</strong><small>first tries</small></div>
+          <div class="hud-stat"><span>Accuracy</span><strong id="accuracy">0%</strong></div>
+          <div class="hud-stat"><span>Progress</span><strong id="progress">0 / 0</strong></div>
+          <div class="hud-stat"><span>Remaining</span><strong id="remaining">0</strong></div>
+          <div class="hud-stat timer-stat"><span>Timer</span><strong id="timer">00:00</strong></div>
+        </div>
+
+        <div class="hud-actions">
+          <button class="geo-action primary-action" id="startRound" type="button">Start Round</button>
+          <button class="geo-action" id="restartRound" type="button">Restart Round</button>
+          <button class="geo-action" id="resetMap" type="button">Reset Map View</button>
+        </div>
+      </section>
+
+      <div class="map-instructions" id="modeHint">Click the country named above. After three misses, the correct country will pulse on the map.</div>
+
+      <section class="geo-map-frame" id="mapFrame" aria-label="Interactive country map">
+        <div class="map-status" id="mapStatus" role="status" aria-live="assertive">Loading local map data…</div>
+        <div class="map-controls" aria-label="Map zoom controls">
+          <button id="zoomIn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+          <button id="zoomOut" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+          <button id="mapReset" type="button" aria-label="Reset map zoom" title="Reset map zoom">Reset</button>
+        </div>
+        <svg id="map" viewBox="0 0 1280 680" role="img" aria-label="Map of countries. Select a region and click countries to play.">
+          <title>Interactive world map</title>
+        </svg>
+        <div class="map-tooltip" id="mapTooltip" role="status" hidden></div>
+      </section>
+
+      <div class="map-legend" aria-label="Country color legend">
+        <span class="legend-item"><i class="legend-swatch unguessed"></i>White · Unguessed</span>
+        <span class="legend-item"><i class="legend-swatch first"></i>Green · 1st try</span>
+        <span class="legend-item"><i class="legend-swatch second"></i>Pale yellow · 2nd try</span>
+        <span class="legend-item"><i class="legend-swatch third"></i>Orange · 3rd try</span>
+        <span class="legend-item"><i class="legend-swatch revealed"></i>Red · Revealed after 3 misses</span>
+      </div>
+
+      <section class="round-summary" id="roundSummary" hidden aria-labelledby="summaryTitle">
+        <div class="summary-heading">
+          <div>
+            <div class="eyebrow">Round complete</div>
+            <h2 id="summaryTitle">Nice work.</h2>
+            <p id="summaryDescription">You found every country in this round.</p>
+          </div>
+          <div class="summary-badge">Complete</div>
+        </div>
+        <div class="summary-stats">
+          <div><span>Accuracy</span><strong id="summaryAccuracy">0%</strong></div>
+          <div><span>Total time</span><strong id="summaryTime">00:00</strong></div>
+          <div><span>First-try countries</span><strong id="summaryFirstTry">0 / 0</strong></div>
+        </div>
+        <div class="missed-section">
+          <h3>Countries you missed on the first try</h3>
+          <ul id="missedList"><li>None.</li></ul>
+        </div>
+        <div class="summary-actions">
+          <button class="geo-action primary-action" id="summaryRestart" type="button">Restart Round</button>
+          <button class="geo-action" id="reviewMissed" type="button">Review Missed</button>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span>AaronCloud · Made for fun by Aaron</span>
+      <span>More little projects coming as I make them.</span>
+    </div>
+  </footer>
+
+  <script src="vendor/d3.min.js"></script>
+  <script src="vendor/topojson-client.min.js"></script>
+  <script src="vendor/world-data.js"></script>
+  <script src="geography.js"></script>
+</body>
+</html>

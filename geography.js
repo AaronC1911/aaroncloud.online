@@ -1,45 +1,1128 @@
+/* AaronCloud Geography — local D3 v7 + TopoJSON Client v3 map game. */
 (() => {
-'use strict';
-const $ = id => document.getElementById(id);
-const W=1100,H=620;
-const REGION_NAMES={world:'World',africa:'Africa',asia:'Asia',europe:'Europe',northAmerica:'North America',southAmerica:'South America',oceania:'Oceania'};
-const REGION_COUNTRIES={
-africa:['Algeria','Angola','Benin','Botswana','Burkina Faso','Burundi','Cabo Verde','Cameroon','Central African Republic','Chad','Comoros','Congo','Democratic Republic of the Congo','Côte d’Ivoire','Côte d\'Ivoire','Djibouti','Egypt','Equatorial Guinea','Eritrea','Eswatini','Ethiopia','Gabon','Gambia','Ghana','Guinea','Guinea-Bissau','Kenya','Lesotho','Liberia','Libya','Madagascar','Malawi','Mali','Mauritania','Mauritius','Morocco','Mozambique','Namibia','Niger','Nigeria','Rwanda','São Tomé and Principe','Senegal','Seychelles','Sierra Leone','Somalia','South Africa','South Sudan','Sudan','Tanzania','Togo','Tunisia','Uganda','Zambia','Zimbabwe'],
-asia:['Afghanistan','Armenia','Azerbaijan','Bahrain','Bangladesh','Bhutan','Brunei','Cambodia','China','Cyprus','Georgia','India','Indonesia','Iran','Iraq','Israel','Japan','Jordan','Kazakhstan','Kuwait','Kyrgyzstan','Laos','Lebanon','Malaysia','Maldives','Mongolia','Myanmar','Nepal','North Korea','Oman','Pakistan','Palestine','Philippines','Qatar','Saudi Arabia','Singapore','South Korea','Sri Lanka','Syria','Taiwan','Tajikistan','Thailand','Timor-Leste','Turkey','Turkmenistan','United Arab Emirates','Uzbekistan','Vietnam','Yemen','Russia'],
-europe:['Albania','Andorra','Austria','Belarus','Belgium','Bosnia and Herzegovina','Bulgaria','Croatia','Czechia','Denmark','Estonia','Finland','France','Germany','Greece','Hungary','Iceland','Ireland','Italy','Kosovo','Latvia','Liechtenstein','Lithuania','Luxembourg','Malta','Moldova','Monaco','Montenegro','Netherlands','North Macedonia','Norway','Poland','Portugal','Romania','San Marino','Serbia','Slovakia','Slovenia','Spain','Sweden','Switzerland','Ukraine','United Kingdom','Vatican City','Turkey','Cyprus'],
-northAmerica:['Antigua and Barbuda','Bahamas','Barbados','Belize','Canada','Costa Rica','Cuba','Dominica','Dominican Republic','El Salvador','Grenada','Guatemala','Haiti','Honduras','Jamaica','Mexico','Nicaragua','Panama','Saint Kitts and Nevis','Saint Lucia','Saint Vincent and the Grenadines','Trinidad and Tobago','United States','United States of America'],
-southAmerica:['Argentina','Bolivia','Brazil','Chile','Colombia','Ecuador','Guyana','Paraguay','Peru','Suriname','Uruguay','Venezuela'],
-oceania:['Australia','Fiji','Kiribati','Marshall Islands','Micronesia','Nauru','New Zealand','Palau','Papua New Guinea','Samoa','Solomon Islands','Tonga','Tuvalu','Vanuatu']};
-const regionForName=new Map();Object.entries(REGION_COUNTRIES).forEach(([r,ns])=>ns.forEach(n=>regionForName.set(normName(n),r)));
-['Russia','Turkey','Cyprus','Georgia','Armenia','Azerbaijan','Kazakhstan'].forEach(n=>regionForName.set(normName(n),'asia'));
-const ALIASES={'United States of America':'northAmerica','Dem. Rep. Congo':'africa','Democratic Republic of the Congo':'africa','Congo (Kinshasa)':'africa','Congo (Brazzaville)':'africa','Republic of the Congo':'africa','Ivory Coast':'africa','S. Sudan':'africa','Swaziland':'africa','Central African Rep.':'africa','Eq. Guinea':'africa','W. Sahara':'africa','Czech Republic':'europe','Bosnia and Herz.':'europe','Macedonia':'europe','Vatican':'europe','UAE':'asia','Dem. Rep. Korea':'asia','Republic of Korea':'asia','Lao PDR':'asia','Solomon Is.':'oceania','Solomon Islands':'oceania','Falkland Is.':'southAmerica'};
-Object.entries(ALIASES).forEach(([n,r])=>regionForName.set(normName(n),r));
-function normName(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
-let d3ref,toporef,svg,mapG,countriesG,tooltip,all=[],active=[],mode='world',target=null,started=false,finished=false,scoreFirst=0,firstTryMisses=[],triesById=new Map(),found=new Set(),queue=[],startedAt=0,tick=null,elapsed=0,zoomBehavior,projection,path,initRunning=false;
-function status(s){$('mapLoading').hidden=false;$('mapLoading').textContent=s;$('mapError').hidden=true;}
-function errorState(message){$('mapLoading').hidden=true;$('mapError').hidden=false;$('mapErrorText').textContent=message;$('target').textContent='Map loading failed';$('feedback').textContent='Use Retry to try loading the map again.';console.error('[AaronCloud Geography] Initialization failed:',message);}
-async function ensureLibraries(){status('Checking local D3 and TopoJSON libraries...');if(typeof window.d3==='undefined')throw new Error('Missing assets/vendor/d3.min.js (window.d3 is '+typeof window.d3+')');if(typeof window.topojson==='undefined')throw new Error('Missing assets/vendor/topojson-client.min.js (window.topojson is '+typeof window.topojson+')');if(typeof window.WORLD_ATLAS_DATA==='undefined')throw new Error('Missing assets/vendor/world-data.js (window.WORLD_ATLAS_DATA is undefined)');d3ref=window.d3;toporef=window.topojson;}
-function getTopo(){const world=window.WORLD_ATLAS_DATA;if(!world||!world.objects||!world.objects.countries)throw new Error('Invalid local map data in assets/vendor/world-data.js: expected WORLD_ATLAS_DATA.objects.countries');return world;}
-function idOf(f){return String(f.id??f.properties?.id??'').padStart(3,'0');}
-function nameOf(f){return f.properties?.name||f.properties?.NAME||'Unknown country';}
-function continent(f){return regionForName.get(normName(nameOf(f)))||'unmapped';}
-function collection(features){return {type:'FeatureCollection',features};}
-function currentFeatures(){return mode==='world'?all:all.filter(f=>continent(f)===mode);}
-function timeText(s){s=Math.floor(s);return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;}
-function accuracy(){return active.length?Math.round(scoreFirst/active.length*100):0;}
-function updateHUD(){$('accuracy').textContent=started?accuracy()+'%':'—';$('progress').textContent=`${found.size} / ${active.length}`;$('remaining').textContent=String(Math.max(0,active.length-found.size));$('timer').textContent=timeText(elapsed+(started&&!finished&&startedAt?(Date.now()-startedAt)/1000:0));}
-function stopTimer(){if(tick){clearInterval(tick);tick=null;}if(startedAt){elapsed+=(Date.now()-startedAt)/1000;startedAt=0;}}
-function startTimer(){if(tick)return;startedAt=Date.now();tick=setInterval(updateHUD,250);}
-function fitMap(){active=currentFeatures();if(!active.length)throw new Error(`No countries matched ${REGION_NAMES[mode]}. Check region mapping or country names in the dataset.`);const fc=collection(active);if(!fc.features.some(f=>f.geometry&&f.geometry.coordinates))throw new Error(`Selected ${REGION_NAMES[mode]} has no usable geometry.`);projection=d3ref.geoNaturalEarth1();try{projection.fitExtent([[24,18],[W-24,H-18]],fc);}catch(e){throw new Error(`Could not fit ${REGION_NAMES[mode]} bounds: ${e.message}`);}path=d3ref.geoPath(projection);if(!mapG){mapG=svg.append('g');countriesG=mapG.append('g');}countriesG.selectAll('path').data(all,f=>f.id).join('path').attr('d',path).attr('class','country').classed('outside-region',f=>!active.includes(f)).on('pointerenter',(event,f)=>{d3ref.select(event.currentTarget).classed('hovered',true);tooltip.textContent=target?`Find: ${nameOf(target)}`:nameOf(f);tooltip.style.opacity='1';}).on('pointermove',(event,f)=>{tooltip.textContent=target?`Find: ${nameOf(target)}`:nameOf(f);tooltip.style.left=(event.clientX+14)+'px';tooltip.style.top=(event.clientY+12)+'px';}).on('pointerleave',event=>{d3ref.select(event.currentTarget).classed('hovered',false);tooltip.style.opacity='0';}).on('click',(event,f)=>{if(!active.includes(f))return;if(!started){$('feedback').textContent='Press Start Round to begin.';return;}if(document.querySelector('[data-learn="true"]')?.checked){$('feedback').textContent=nameOf(f);return;}pick(f);});applyColors();resetView();}
-function applyColors(){if(!countriesG)return;countriesG.selectAll('path').attr('class',f=>{let c='country';if(!active.includes(f))c+=' outside-region';const n=triesById.get(f.id)||0;if(found.has(f.id)){if(n===1)c+=' correct-1';else if(n===2)c+=' correct-2';else if(n>=3)c+=' correct-3';}if(n>=3&&!found.has(f.id)&&target&&f.id===target.id)c+=' pulse-target';if(found.has(f.id)&&n>=4)c+=' revealed';return c;});}
-function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function next(){if(finished)return;queue=queue.filter(f=>!found.has(f.id));if(!queue.length){complete();return;}target=queue[0];$('target').textContent=nameOf(target);$('feedback').textContent='Click the country on the map.';applyColors();updateHUD();}
-function startRound(review=false){stopTimer();mode=document.querySelector('.region-tabs button.active')?.dataset.region||mode;active=currentFeatures();found.clear();triesById.clear();const missed=firstTryMisses.slice();firstTryMisses=[];scoreFirst=0;elapsed=0;started=false;finished=false;$('roundSummary').hidden=true;queue=shuffle((review?missed:active).slice());if(review)active=missed;if(!queue.length){$('target').textContent='Nothing to review';$('feedback').textContent='Every country was correct on the first try!';updateHUD();return;}started=true;startTimer();next();$('startRound').textContent='Restart Round';$('feedback').textContent='Round started. Find the country shown above.';updateHUD();}
-function pick(f){if(!target||finished)return;const n=triesById.get(target.id)||0;if(f.id===target.id){triesById.set(f.id,n+1);found.add(f.id);if(n===0)scoreFirst++;$('feedback').textContent=n===0?'Correct — first try!':n===1?'Correct — second try.':'Found it!';queue=queue.filter(x=>x.id!==f.id);applyColors();updateHUD();setTimeout(next,300);}else{triesById.set(target.id,n+1);if(n===0&&!firstTryMisses.some(x=>x.id===target.id))firstTryMisses.push(target);$('feedback').textContent=`That was ${nameOf(f)}. Try finding ${nameOf(target)}.`;const wrong=countriesG.selectAll('path').filter(x=>x.id===f.id);wrong.classed('wrong-temp',true);setTimeout(()=>wrong.classed('wrong-temp',false),450);if(n+1>=3){$('feedback').textContent=`Three misses. ${nameOf(target)} is pulsing — click it to continue.`;applyColors();}updateHUD();}}
-function complete(){finished=true;target=null;stopTimer();$('target').textContent='Round complete';$('feedback').textContent='Round finished. Here are your results.';updateHUD();$('roundSummary').hidden=false;$('roundSummary').innerHTML=`<h2>${REGION_NAMES[mode]} complete</h2><div class="summary-stats"><div><strong>${accuracy()}%</strong>First-try accuracy</div><div><strong>${scoreFirst} / ${active.length}</strong>Right first try</div><div><strong>${firstTryMisses.length}</strong>Countries missed initially</div><div><strong>${timeText(elapsed)}</strong>Total time</div></div><div class="summary-actions"><button id="summaryRestart">Restart Round</button>${firstTryMisses.length?'<button id="reviewMissed">Review Missed</button>':''}</div>`;$('summaryRestart').addEventListener('click',()=>startRound());if($('reviewMissed'))$('reviewMissed').addEventListener('click',()=>startRound(true));}
-function resetView(){if(zoomBehavior&&svg)svg.transition().duration(220).call(zoomBehavior.transform,d3ref.zoomIdentity);}
-function setupZoom(){svg=d3ref.select('#map');zoomBehavior=d3ref.zoom().scaleExtent([1,8]).extent([[0,0],[W,H]]).translateExtent([[0,0],[W,H]]).on('zoom',e=>mapG&&mapG.attr('transform',e.transform));svg.call(zoomBehavior).on('dblclick.zoom',null);}
-async function initialize(){if(initRunning)return;initRunning=true;$('retryMap').disabled=true;$('mapLoading').hidden=false;$('mapError').hidden=true;try{status('Checking D3 and TopoJSON libraries...');await ensureLibraries();setupZoom();tooltip=document.querySelector('.map-cursor-label')||document.createElement('div');tooltip.className='map-cursor-label';if(!tooltip.parentNode)document.body.appendChild(tooltip);status('Reading bundled map data...');const world=getTopo();status('Parsing country boundaries...');if(!world||!world.objects||!world.objects.countries)throw new Error('TopoJSON validation failed: world.objects.countries is missing.');const geo=toporef.feature(world,world.objects.countries);if(!geo||!Array.isArray(geo.features))throw new Error('topojson.feature did not return a GeoJSON FeatureCollection.');all=geo.features.filter(f=>f.geometry&&nameOf(f)!=='Antarctica');all.forEach(f=>{f.id=idOf(f);f.properties=f.properties||{};f.properties.name=nameOf(f);});if(!all.length)throw new Error('Parsing succeeded but returned zero country features.');status('Rendering map...');fitMap();$('mapLoading').hidden=true;$('mapError').hidden=true;$('feedback').textContent=`Loaded ${all.length} country boundaries. Choose a region and press Start Round.`;$('target').textContent='Press Start Round';updateHUD();}catch(e){errorState(`${e.message||String(e)}\nDiagnostics: typeof d3 = ${typeof window.d3}; typeof topojson = ${typeof window.topojson}`);}finally{initRunning=false;$('retryMap').disabled=false;}}
-$('retryMap').addEventListener('click',initialize);$('startRound').addEventListener('click',()=>startRound());$('restartRound').addEventListener('click',()=>startRound());$('resetMap').addEventListener('click',resetView);$('zoomIn').addEventListener('click',()=>svg&&svg.transition().duration(180).call(zoomBehavior.scaleBy,1.35));$('zoomOut').addEventListener('click',()=>svg&&svg.transition().duration(180).call(zoomBehavior.scaleBy,.74));document.querySelectorAll('.region-tabs button').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.region-tabs button').forEach(b=>b.classList.toggle('active',b===btn));mode=btn.dataset.region;stopTimer();started=false;finished=false;found.clear();triesById.clear();firstTryMisses=[];scoreFirst=0;elapsed=0;$('startRound').textContent='Start Round';$('roundSummary').hidden=true;$('target').textContent=`${REGION_NAMES[mode]} selected`;$('feedback').textContent='Press Start Round to begin this region.';try{fitMap();updateHUD();}catch(e){errorState(e.message);}}));
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});else initialize();
+  'use strict';
+
+  const ISO_CONTINENT_BY_ID = {
+    "004": "asia",
+    "008": "europe",
+    "010": "antarctica",
+    "012": "africa",
+    "016": "oceania",
+    "024": "africa",
+    "028": "northAmerica",
+    "031": "asia",
+    "032": "southAmerica",
+    "036": "oceania",
+    "040": "europe",
+    "044": "northAmerica",
+    "048": "asia",
+    "050": "asia",
+    "051": "asia",
+    "052": "northAmerica",
+    "056": "europe",
+    "060": "northAmerica",
+    "064": "asia",
+    "068": "southAmerica",
+    "070": "europe",
+    "072": "africa",
+    "076": "southAmerica",
+    "084": "northAmerica",
+    "086": "africa",
+    "090": "oceania",
+    "096": "asia",
+    "100": "europe",
+    "108": "africa",
+    "112": "europe",
+    "116": "asia",
+    "120": "africa",
+    "124": "northAmerica",
+    "132": "africa",
+    "136": "northAmerica",
+    "140": "africa",
+    "144": "asia",
+    "148": "africa",
+    "152": "southAmerica",
+    "156": "asia",
+    "158": "asia",
+    "162": "oceania",
+    "166": "oceania",
+    "170": "southAmerica",
+    "174": "africa",
+    "175": "africa",
+    "178": "africa",
+    "180": "africa",
+    "184": "oceania",
+    "188": "northAmerica",
+    "191": "europe",
+    "192": "northAmerica",
+    "196": "europe",
+    "203": "europe",
+    "204": "africa",
+    "208": "europe",
+    "212": "northAmerica",
+    "214": "northAmerica",
+    "218": "southAmerica",
+    "222": "northAmerica",
+    "226": "africa",
+    "231": "africa",
+    "232": "africa",
+    "233": "europe",
+    "234": "europe",
+    "238": "southAmerica",
+    "239": "southAmerica",
+    "242": "oceania",
+    "246": "europe",
+    "250": "europe",
+    "254": "southAmerica",
+    "258": "oceania",
+    "260": "antarctica",
+    "262": "africa",
+    "266": "africa",
+    "268": "asia",
+    "270": "africa",
+    "276": "europe",
+    "288": "africa",
+    "292": "europe",
+    "296": "oceania",
+    "300": "europe",
+    "304": "northAmerica",
+    "308": "northAmerica",
+    "312": "northAmerica",
+    "316": "oceania",
+    "320": "northAmerica",
+    "324": "africa",
+    "328": "southAmerica",
+    "332": "northAmerica",
+    "334": "antarctica",
+    "340": "northAmerica",
+    "344": "asia",
+    "348": "europe",
+    "352": "europe",
+    "356": "asia",
+    "360": "asia",
+    "364": "asia",
+    "368": "asia",
+    "372": "europe",
+    "376": "asia",
+    "380": "europe",
+    "384": "africa",
+    "388": "northAmerica",
+    "392": "asia",
+    "398": "asia",
+    "400": "asia",
+    "404": "africa",
+    "408": "asia",
+    "410": "asia",
+    "414": "asia",
+    "417": "asia",
+    "418": "asia",
+    "422": "asia",
+    "426": "africa",
+    "428": "europe",
+    "430": "africa",
+    "434": "africa",
+    "438": "europe",
+    "440": "europe",
+    "442": "europe",
+    "446": "asia",
+    "450": "africa",
+    "454": "africa",
+    "458": "asia",
+    "462": "asia",
+    "466": "africa",
+    "470": "europe",
+    "474": "northAmerica",
+    "478": "africa",
+    "480": "africa",
+    "484": "northAmerica",
+    "492": "europe",
+    "496": "asia",
+    "498": "europe",
+    "500": "northAmerica",
+    "504": "africa",
+    "508": "africa",
+    "512": "asia",
+    "516": "africa",
+    "520": "oceania",
+    "524": "asia",
+    "528": "europe",
+    "533": "northAmerica",
+    "540": "oceania",
+    "548": "oceania",
+    "554": "oceania",
+    "558": "northAmerica",
+    "562": "africa",
+    "566": "africa",
+    "570": "oceania",
+    "574": "oceania",
+    "578": "europe",
+    "580": "oceania",
+    "583": "oceania",
+    "584": "oceania",
+    "585": "oceania",
+    "586": "asia",
+    "591": "northAmerica",
+    "598": "oceania",
+    "600": "southAmerica",
+    "604": "southAmerica",
+    "608": "asia",
+    "612": "oceania",
+    "616": "europe",
+    "620": "europe",
+    "624": "africa",
+    "626": "asia",
+    "630": "northAmerica",
+    "634": "asia",
+    "638": "africa",
+    "642": "europe",
+    "643": "europe",
+    "646": "africa",
+    "654": "africa",
+    "659": "northAmerica",
+    "660": "northAmerica",
+    "662": "northAmerica",
+    "666": "northAmerica",
+    "670": "northAmerica",
+    "674": "europe",
+    "678": "africa",
+    "682": "asia",
+    "686": "africa",
+    "688": "europe",
+    "690": "africa",
+    "694": "africa",
+    "702": "asia",
+    "703": "europe",
+    "704": "asia",
+    "705": "europe",
+    "706": "africa",
+    "710": "africa",
+    "716": "africa",
+    "724": "europe",
+    "728": "africa",
+    "729": "africa",
+    "732": "africa",
+    "740": "southAmerica",
+    "744": "europe",
+    "748": "africa",
+    "752": "europe",
+    "756": "europe",
+    "760": "asia",
+    "762": "asia",
+    "764": "asia",
+    "768": "africa",
+    "772": "oceania",
+    "776": "oceania",
+    "780": "northAmerica",
+    "784": "asia",
+    "788": "africa",
+    "792": "asia",
+    "795": "asia",
+    "798": "oceania",
+    "800": "africa",
+    "804": "europe",
+    "807": "europe",
+    "818": "africa",
+    "826": "europe",
+    "831": "europe",
+    "832": "europe",
+    "833": "europe",
+    "834": "africa",
+    "840": "northAmerica",
+    "854": "africa",
+    "858": "southAmerica",
+    "860": "asia",
+    "862": "southAmerica",
+    "876": "oceania",
+    "882": "oceania",
+    "887": "asia",
+    "894": "africa"
+  };
+
+  const COUNTRY_NAME_BY_ID = {
+    "004": "Afghanistan",
+    "008": "Albania",
+    "010": "Antarctica",
+    "012": "Algeria",
+    "016": "American Samoa",
+    "024": "Angola",
+    "028": "Antigua and Barbuda",
+    "031": "Azerbaijan",
+    "032": "Argentina",
+    "036": "Australia",
+    "040": "Austria",
+    "044": "Bahamas",
+    "048": "Bahrain",
+    "050": "Bangladesh",
+    "051": "Armenia",
+    "052": "Barbados",
+    "056": "Belgium",
+    "060": "Bermuda",
+    "064": "Bhutan",
+    "068": "Bolivia",
+    "070": "Bosnia and Herzegovina",
+    "072": "Botswana",
+    "076": "Brazil",
+    "084": "Belize",
+    "086": "British Indian Ocean Territory",
+    "090": "Solomon Islands",
+    "092": "British Virgin Islands",
+    "096": "Brunei Darussalam",
+    "100": "Bulgaria",
+    "104": "Myanmar",
+    "108": "Burundi",
+    "112": "Belarus",
+    "116": "Cambodia",
+    "120": "Cameroon",
+    "124": "Canada",
+    "132": "Cabo Verde",
+    "136": "Cayman Islands",
+    "140": "Central African Republic",
+    "144": "Sri Lanka",
+    "148": "Chad",
+    "152": "Chile",
+    "156": "China",
+    "158": "Taiwan",
+    "162": "Christmas Island",
+    "166": "Cocos (Keeling) Islands",
+    "170": "Colombia",
+    "174": "Comoros",
+    "175": "Mayotte",
+    "178": "Republic of the Congo",
+    "180": "Democratic Republic of the Congo",
+    "184": "Cook Islands",
+    "188": "Costa Rica",
+    "191": "Croatia",
+    "192": "Cuba",
+    "196": "Cyprus",
+    "203": "Czechia",
+    "204": "Benin",
+    "208": "Denmark",
+    "212": "Dominica",
+    "214": "Dominican Republic",
+    "218": "Ecuador",
+    "222": "El Salvador",
+    "226": "Equatorial Guinea",
+    "231": "Ethiopia",
+    "232": "Eritrea",
+    "233": "Estonia",
+    "234": "Faroe Islands",
+    "238": "Falkland Islands (Malvinas)",
+    "239": "South Georgia and the South Sandwich Islands",
+    "242": "Fiji",
+    "246": "Finland",
+    "250": "France",
+    "254": "French Guiana",
+    "258": "French Polynesia",
+    "260": "French Southern Territories",
+    "262": "Djibouti",
+    "266": "Gabon",
+    "268": "Georgia",
+    "270": "The Gambia",
+    "275": "Palestine",
+    "276": "Germany",
+    "288": "Ghana",
+    "292": "Gibraltar",
+    "296": "Kiribati",
+    "300": "Greece",
+    "304": "Greenland",
+    "308": "Grenada",
+    "312": "Guadeloupe",
+    "316": "Guam",
+    "320": "Guatemala",
+    "324": "Guinea",
+    "328": "Guyana",
+    "332": "Haiti",
+    "334": "Heard Island and McDonald Islands",
+    "340": "Honduras",
+    "344": "Hong Kong",
+    "348": "Hungary",
+    "352": "Iceland",
+    "356": "India",
+    "360": "Indonesia",
+    "364": "Iran",
+    "368": "Iraq",
+    "372": "Ireland",
+    "376": "Israel",
+    "380": "Italy",
+    "384": "Côte d'Ivoire",
+    "388": "Jamaica",
+    "392": "Japan",
+    "398": "Kazakhstan",
+    "400": "Jordan",
+    "404": "Kenya",
+    "408": "North Korea",
+    "410": "South Korea",
+    "414": "Kuwait",
+    "417": "Kyrgyzstan",
+    "418": "Laos",
+    "422": "Lebanon",
+    "426": "Lesotho",
+    "428": "Latvia",
+    "430": "Liberia",
+    "434": "Libya",
+    "438": "Liechtenstein",
+    "440": "Lithuania",
+    "442": "Luxembourg",
+    "446": "Macao",
+    "450": "Madagascar",
+    "454": "Malawi",
+    "458": "Malaysia",
+    "462": "Maldives",
+    "466": "Mali",
+    "470": "Malta",
+    "474": "Martinique",
+    "478": "Mauritania",
+    "480": "Mauritius",
+    "484": "Mexico",
+    "492": "Monaco",
+    "496": "Mongolia",
+    "498": "Moldova",
+    "500": "Montserrat",
+    "504": "Morocco",
+    "508": "Mozambique",
+    "512": "Oman",
+    "516": "Namibia",
+    "520": "Nauru",
+    "524": "Nepal",
+    "528": "Netherlands",
+    "533": "Aruba",
+    "540": "New Caledonia",
+    "548": "Vanuatu",
+    "554": "New Zealand",
+    "558": "Nicaragua",
+    "562": "Niger",
+    "566": "Nigeria",
+    "570": "Niue",
+    "574": "Norfolk Island",
+    "578": "Norway",
+    "580": "Northern Mariana Islands",
+    "583": "Micronesia, Federated States of",
+    "584": "Marshall Islands",
+    "585": "Palau",
+    "586": "Pakistan",
+    "591": "Panama",
+    "598": "Papua New Guinea",
+    "600": "Paraguay",
+    "604": "Peru",
+    "608": "Philippines",
+    "612": "Pitcairn",
+    "616": "Poland",
+    "620": "Portugal",
+    "624": "Guinea-Bissau",
+    "626": "Timor-Leste",
+    "630": "Puerto Rico",
+    "634": "Qatar",
+    "638": "Réunion",
+    "642": "Romania",
+    "643": "Russia",
+    "646": "Rwanda",
+    "654": "Saint Helena",
+    "659": "Saint Kitts and Nevis",
+    "660": "Anguilla",
+    "662": "Saint Lucia",
+    "663": "Saint Martin",
+    "666": "Saint Pierre and Miquelon",
+    "670": "Saint Vincent and the Grenadines",
+    "674": "San Marino",
+    "678": "Sao Tome and Principe",
+    "682": "Saudi Arabia",
+    "686": "Senegal",
+    "688": "Serbia",
+    "690": "Seychelles",
+    "694": "Sierra Leone",
+    "702": "Singapore",
+    "703": "Slovakia",
+    "704": "Vietnam",
+    "705": "Slovenia",
+    "706": "Somalia",
+    "710": "South Africa",
+    "716": "Zimbabwe",
+    "724": "Spain",
+    "728": "South Sudan",
+    "729": "Sudan",
+    "732": "Western Sahara",
+    "740": "Suriname",
+    "744": "Svalbard and Jan Mayen",
+    "748": "Eswatini",
+    "752": "Sweden",
+    "756": "Switzerland",
+    "760": "Syria",
+    "762": "Tajikistan",
+    "764": "Thailand",
+    "768": "Togo",
+    "772": "Tokelau",
+    "776": "Tonga",
+    "780": "Trinidad and Tobago",
+    "784": "United Arab Emirates",
+    "788": "Tunisia",
+    "792": "Turkey",
+    "795": "Turkmenistan",
+    "798": "Tuvalu",
+    "800": "Uganda",
+    "804": "Ukraine",
+    "807": "North Macedonia",
+    "818": "Egypt",
+    "826": "United Kingdom",
+    "831": "Guernsey",
+    "832": "Jersey",
+    "833": "Isle of Man",
+    "834": "Tanzania",
+    "840": "United States",
+    "850": "United States Virgin Islands",
+    "854": "Burkina Faso",
+    "858": "Uruguay",
+    "860": "Uzbekistan",
+    "862": "Venezuela",
+    "876": "Wallis and Futuna",
+    "882": "Samoa",
+    "887": "Yemen",
+    "894": "Zambia"
+  };
+
+  const REGIONS = {
+    world: { label: 'World', continent: null },
+    africa: { label: 'Africa', continent: 'africa' },
+    asia: { label: 'Asia', continent: 'asia' },
+    europe: { label: 'Europe', continent: 'europe' },
+    northAmerica: { label: 'North America', continent: 'northAmerica' },
+    southAmerica: { label: 'South America', continent: 'southAmerica' },
+    oceania: { label: 'Oceania', continent: 'oceania' }
+  };
+
+  const NAME_CONTINENT_FALLBACK = {
+    'Kosovo': 'europe',
+    'Somaliland': 'africa',
+    'Taiwan': 'asia',
+    'Palestine': 'asia',
+    'Western Sahara': 'africa'
+  };
+
+  const DISPLAY_NAME_OVERRIDES = {
+    'Dem. Rep. Congo': 'Democratic Republic of the Congo',
+    'Dem. Rep. of the Congo': 'Democratic Republic of the Congo',
+    'Congo': 'Republic of the Congo',
+    'Central African Rep.': 'Central African Republic',
+    'Dominican Rep.': 'Dominican Republic',
+    'Eq. Guinea': 'Equatorial Guinea',
+    'Bosnia and Herz.': 'Bosnia and Herzegovina',
+    'W. Sahara': 'Western Sahara',
+    'S. Sudan': 'South Sudan',
+    'N. Cyprus': 'Northern Cyprus',
+    'eSwatini': 'Eswatini',
+    'Macedonia': 'North Macedonia',
+    'United States of America': 'United States',
+    'Russian Federation': 'Russia',
+    'Korea': 'South Korea',
+    'Democratic People\'s Republic of Korea': 'North Korea',
+    'Lao PDR': 'Laos',
+    'Czech Republic': 'Czechia',
+    'The Gambia': 'The Gambia'
+  };
+
+  const REQUIRED_IDS = [
+    'regionTabs', 'modeTabs', 'promptLabel', 'targetCountry', 'feedback', 'score',
+    'accuracy', 'progress', 'remaining', 'timer', 'startRound', 'restartRound',
+    'resetMap', 'zoomIn', 'zoomOut', 'mapReset', 'map', 'mapFrame', 'mapStatus',
+    'mapTooltip', 'modeHint', 'roundSummary', 'summaryDescription', 'summaryAccuracy',
+    'summaryTime', 'summaryFirstTry', 'missedList', 'summaryRestart', 'reviewMissed'
+  ];
+  const els = {};
+  REQUIRED_IDS.forEach((id) => { els[id] = document.getElementById(id); });
+  const missingElements = REQUIRED_IDS.filter((id) => !els[id]);
+
+  let d3Ref = null;
+  let topojsonRef = null;
+  let allFeatures = [];
+  let currentRegion = 'world';
+  let currentMode = 'quiz';
+  let currentFeatures = [];
+  let round = null;
+  let timerInterval = null;
+  let mapSvg = null;
+  let mapRoot = null;
+  let countryLayer = null;
+  let zoomBehavior = null;
+  let mapProjection = null;
+  let mapPath = null;
+  let mapWidth = 1280;
+  let mapHeight = 680;
+  let resizeObserver = null;
+  let resizeTimeout = null;
+
+  function showDiagnostic(message) {
+    if (els.mapStatus) {
+      els.mapStatus.textContent = message;
+      els.mapStatus.hidden = false;
+    }
+    if (els.feedback) {
+      els.feedback.textContent = 'The map could not start. Check the local files listed in the message.';
+      els.feedback.className = 'feedback-line is-error';
+    }
+    if (els.targetCountry) els.targetCountry.textContent = 'Map data unavailable';
+  }
+
+  function getWorldData() {
+    const candidates = [
+      window.WORLD_ATLAS_DATA,
+      window.worldAtlasData,
+      window.worldAtlas,
+      window.worldData,
+      window.WORLD_DATA
+    ];
+    const objects = candidates.filter((candidate) => candidate && typeof candidate === 'object');
+    return objects.find((candidate) => candidate.objects && candidate.objects.countries) || objects[0] || null;
+  }
+
+  function normalizeId(rawId) {
+    if (rawId === undefined || rawId === null) return '';
+    return String(rawId).padStart(3, '0');
+  }
+
+  function readFeatureName(feature, id) {
+    const rawName = feature && feature.properties && feature.properties.name
+      ? String(feature.properties.name)
+      : '';
+    return COUNTRY_NAME_BY_ID[id] || DISPLAY_NAME_OVERRIDES[rawName] || rawName || `Country ${id || 'unknown'}`;
+  }
+
+  function getFeatureContinent(feature, id, name) {
+    if (ISO_CONTINENT_BY_ID[id]) return ISO_CONTINENT_BY_ID[id];
+    if (NAME_CONTINENT_FALLBACK[name]) return NAME_CONTINENT_FALLBACK[name];
+    const rawName = feature && feature.properties && feature.properties.name;
+    if (rawName && NAME_CONTINENT_FALLBACK[rawName]) return NAME_CONTINENT_FALLBACK[rawName];
+    return '';
+  }
+
+  function decorateFeature(feature) {
+    const id = normalizeId(feature.id);
+    const name = readFeatureName(feature, id);
+    const continent = getFeatureContinent(feature, id, name);
+    return Object.assign({}, feature, {
+      __geoId: id,
+      __geoName: name,
+      __geoContinent: continent
+    });
+  }
+
+  function getRegionFeatures(regionKey) {
+    const region = REGIONS[regionKey] || REGIONS.world;
+    if (!region.continent) return allFeatures.filter((feature) => feature.__geoContinent !== 'antarctica' && feature.__geoId !== '010');
+    return allFeatures.filter((feature) => feature.__geoContinent === region.continent);
+  }
+
+  function randomize(items) {
+    const shuffled = items.slice();
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+  }
+
+  function formatTime(milliseconds) {
+    const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function elapsedMilliseconds() {
+    if (!round) return 0;
+    return round.elapsedMs + (round.startedAt ? Date.now() - round.startedAt : 0);
+  }
+
+  function updateTimerDisplay() {
+    if (els.timer) els.timer.textContent = formatTime(elapsedMilliseconds());
+  }
+
+  function startClock() {
+    if (!round || round.finished || currentMode !== 'quiz') return;
+    if (!round.startedAt) round.startedAt = Date.now();
+    if (!timerInterval) {
+      timerInterval = window.setInterval(updateTimerDisplay, 250);
+    }
+    updateTimerDisplay();
+  }
+
+  function pauseClock() {
+    if (!round || !round.startedAt) return;
+    round.elapsedMs = elapsedMilliseconds();
+    round.startedAt = null;
+    if (timerInterval) {
+      window.clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    updateTimerDisplay();
+  }
+
+  function stopClock() {
+    if (round && round.startedAt) {
+      round.elapsedMs = elapsedMilliseconds();
+      round.startedAt = null;
+    }
+    if (timerInterval) {
+      window.clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    updateTimerDisplay();
+  }
+
+  function currentTarget() {
+    if (!round || round.targetIndex >= round.queue.length) return null;
+    return round.queue[round.targetIndex];
+  }
+
+  function currentAccuracy() {
+    if (!round || round.totalAttempts === 0) return 0;
+    return Math.round((round.correctFirstTry / round.totalAttempts) * 100);
+  }
+
+  function setFeedback(message, tone) {
+    els.feedback.textContent = message;
+    els.feedback.className = `feedback-line${tone ? ` is-${tone}` : ''}`;
+  }
+
+  function updatePromptAndStats() {
+    const target = currentTarget();
+    if (currentMode === 'learn') {
+      els.promptLabel.textContent = 'Explore the map';
+      els.targetCountry.textContent = 'Hover over or click any country';
+    } else if (target) {
+      els.promptLabel.textContent = 'Click on';
+      els.targetCountry.textContent = target.__geoName;
+    } else if (round && round.finished) {
+      els.promptLabel.textContent = 'Round complete';
+      els.targetCountry.textContent = 'All countries found';
+    } else {
+      els.promptLabel.textContent = 'Find this country';
+      els.targetCountry.textContent = 'Preparing round…';
+    }
+
+    const total = round ? round.queue.length : 0;
+    const solved = round ? round.solved : 0;
+    const firstTry = round ? round.correctFirstTry : 0;
+    els.score.textContent = String(firstTry);
+    els.accuracy.textContent = `${currentAccuracy()}%`;
+    els.progress.textContent = `${solved} / ${total}`;
+    els.remaining.textContent = String(Math.max(0, total - solved));
+    updateTimerDisplay();
+    refreshMapStyles();
+  }
+
+  function beginRound(features, startImmediately) {
+    stopClock();
+    const safeFeatures = Array.isArray(features) ? features.slice() : [];
+    round = {
+      sourceFeatures: safeFeatures,
+      queue: randomize(safeFeatures),
+      targetIndex: 0,
+      targetMisses: 0,
+      results: new Map(),
+      totalAttempts: 0,
+      correctFirstTry: 0,
+      solved: 0,
+      startedAt: null,
+      elapsedMs: 0,
+      finished: false
+    };
+    els.roundSummary.hidden = true;
+    els.reviewMissed.disabled = true;
+    if (safeFeatures.length === 0) {
+      setFeedback('There are no mapped countries in this region.', 'error');
+    } else if (startImmediately) {
+      setFeedback('Round started. Find the country named above.', '');
+      startClock();
+    } else {
+      setFeedback('Ready when you are. Click a country to start the timer.', '');
+    }
+    updatePromptAndStats();
+  }
+
+  function resultStatusFor(feature) {
+    if (!round) return '';
+    const result = round.results.get(feature.__geoId);
+    return result ? result.status : '';
+  }
+
+  function refreshMapStyles() {
+    if (!countryLayer) return;
+    const target = currentMode === 'quiz' ? currentTarget() : null;
+    const targetId = target ? target.__geoId : '';
+    const shapeNodes = countryLayer.selectAll('.country-shape, .country-marker');
+    shapeNodes
+      .classed('state-first', (feature) => resultStatusFor(feature) === 'first')
+      .classed('state-second', (feature) => resultStatusFor(feature) === 'second')
+      .classed('state-third', (feature) => resultStatusFor(feature) === 'third')
+      .classed('state-revealed', (feature) => resultStatusFor(feature) === 'revealed')
+      .classed('target-pulse', (feature) => Boolean(round && round.targetMisses >= 3 && feature.__geoId === targetId));
+  }
+
+  function featureFill(feature) {
+    if (!round) return '#ffffff';
+    const status = resultStatusFor(feature);
+    if (status === 'first') return '#55bd79';
+    if (status === 'second') return '#f4e58c';
+    if (status === 'third') return '#d99a36';
+    if (status === 'revealed') return '#d95757';
+    return '#ffffff';
+  }
+
+  function showTooltip(event, feature) {
+    if (!feature || !els.mapTooltip) return;
+    const target = currentTarget();
+    const content = currentMode === 'quiz' && target
+      ? `Target: ${target.__geoName}`
+      : feature.__geoName;
+    els.mapTooltip.textContent = content;
+    els.mapTooltip.hidden = false;
+    const frameRect = els.mapFrame.getBoundingClientRect();
+    const tooltipRect = els.mapTooltip.getBoundingClientRect();
+    let left = event.clientX - frameRect.left + 14;
+    let top = event.clientY - frameRect.top + 14;
+    left = Math.max(6, Math.min(left, frameRect.width - tooltipRect.width - 7));
+    top = Math.max(6, Math.min(top, frameRect.height - tooltipRect.height - 7));
+    els.mapTooltip.style.left = `${left}px`;
+    els.mapTooltip.style.top = `${top}px`;
+  }
+
+  function hideTooltip() {
+    if (els.mapTooltip) els.mapTooltip.hidden = true;
+  }
+
+  function attachCountryEvents(selection) {
+    selection
+      .on('mouseenter', function (event, feature) {
+        showTooltip(event, feature);
+      })
+      .on('mousemove', function (event, feature) {
+        showTooltip(event, feature);
+      })
+      .on('mouseleave', hideTooltip)
+      .on('click', function (event, feature) {
+        event.stopPropagation();
+        handleCountryClick(feature);
+      });
+  }
+
+  function handleCountryClick(feature) {
+    if (!feature) return;
+    if (currentMode === 'learn') {
+      setFeedback(`Selected ${feature.__geoName}. Move over another country to explore.`, '');
+      return;
+    }
+    if (!round || round.finished) return;
+    if (!round.startedAt) startClock();
+
+    const target = currentTarget();
+    if (!target) return;
+    round.totalAttempts += 1;
+
+    if (feature.__geoId === target.__geoId) {
+      const missesBeforeCorrect = round.targetMisses;
+      let status = 'revealed';
+      if (missesBeforeCorrect === 0) {
+        status = 'first';
+        round.correctFirstTry += 1;
+      } else if (missesBeforeCorrect === 1) {
+        status = 'second';
+      } else if (missesBeforeCorrect === 2) {
+        status = 'third';
+      }
+      round.results.set(target.__geoId, {
+        name: target.__geoName,
+        status,
+        attempts: missesBeforeCorrect + 1,
+        misses: missesBeforeCorrect
+      });
+      round.solved += 1;
+      round.targetIndex += 1;
+      round.targetMisses = 0;
+      setFeedback(missesBeforeCorrect === 0 ? `Correct! ${target.__geoName} found on the first try.` : `Correct! ${target.__geoName} found.`, 'correct');
+
+      if (round.targetIndex >= round.queue.length) {
+        finishRound();
+      } else {
+        updatePromptAndStats();
+      }
+    } else {
+      round.targetMisses += 1;
+      const missText = `That was ${feature.__geoName}.`;
+      if (round.targetMisses >= 3) {
+        setFeedback(`${missText} ${target.__geoName} is pulsing on the map — click it to continue.`, 'warning');
+      } else {
+        const triesLeft = 3 - round.targetMisses;
+        setFeedback(`${missText} Try again. ${triesLeft} ${triesLeft === 1 ? 'miss' : 'misses'} until the target is revealed.`, 'warning');
+      }
+      updatePromptAndStats();
+    }
+    refreshMapStyles();
+  }
+
+  function finishRound() {
+    if (!round) return;
+    round.finished = true;
+    stopClock();
+    updatePromptAndStats();
+    const accuracy = currentAccuracy();
+    const time = formatTime(round.elapsedMs);
+    const firstTry = round.correctFirstTry;
+    const total = round.queue.length;
+    const missed = round.sourceFeatures.filter((feature) => {
+      const result = round.results.get(feature.__geoId);
+      return result && result.misses > 0;
+    });
+
+    els.summaryAccuracy.textContent = `${accuracy}%`;
+    els.summaryTime.textContent = time;
+    els.summaryFirstTry.textContent = `${firstTry} / ${total}`;
+    els.summaryDescription.textContent = `You found all ${total} ${total === 1 ? 'country' : 'countries'} in ${REGIONS[currentRegion].label}.`;
+    els.missedList.replaceChildren();
+    if (missed.length === 0) {
+      const li = document.createElement('li');
+      li.textContent = 'None — every country was found on the first try.';
+      els.missedList.appendChild(li);
+    } else {
+      missed
+        .sort((a, b) => a.__geoName.localeCompare(b.__geoName))
+        .forEach((feature) => {
+          const result = round.results.get(feature.__geoId);
+          const li = document.createElement('li');
+          li.textContent = `${feature.__geoName} (${result.misses} ${result.misses === 1 ? 'miss' : 'misses'})`;
+          els.missedList.appendChild(li);
+        });
+    }
+    els.reviewMissed.disabled = missed.length === 0;
+    els.roundSummary.hidden = false;
+    setFeedback('Round complete. Your summary is below the map.', 'correct');
+    els.roundSummary.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function restartCurrentRound(startImmediately) {
+    const source = round ? round.sourceFeatures : currentFeatures;
+    beginRound(source, startImmediately);
+  }
+
+  function setRegion(regionKey) {
+    if (!REGIONS[regionKey]) return;
+    currentRegion = regionKey;
+    document.querySelectorAll('[data-region]').forEach((button) => {
+      const active = button.dataset.region === currentRegion;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    currentFeatures = getRegionFeatures(currentRegion);
+    beginRound(currentFeatures, false);
+    renderMap();
+  }
+
+  function setMode(modeKey) {
+    if (modeKey !== 'quiz' && modeKey !== 'learn') return;
+    if (currentMode === modeKey) return;
+    if (currentMode === 'quiz' && modeKey === 'learn') pauseClock();
+    currentMode = modeKey;
+    document.querySelectorAll('[data-mode]').forEach((button) => {
+      const active = button.dataset.mode === currentMode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    if (currentMode === 'learn') {
+      els.modeHint.textContent = 'Learn mode: hover over or click any country to see its name. Your quiz progress is paused.';
+      setFeedback('Explore the map. Switch back to Quiz when you are ready.', '');
+    } else {
+      els.modeHint.textContent = 'Click the country named above. After three misses, the correct country will pulse on the map.';
+      if (round && round.startedAt === null && round.elapsedMs > 0) startClock();
+      setFeedback('Quiz mode is ready. Continue with the current target.', '');
+    }
+    updatePromptAndStats();
+    hideTooltip();
+  }
+
+  function renderMap() {
+    if (!d3Ref || !mapSvg || !currentFeatures.length) {
+      if (currentFeatures && currentFeatures.length === 0 && allFeatures.length) {
+        showDiagnostic(`No countries were matched to ${REGIONS[currentRegion].label}. The world map data loaded, but this region has no matching ISO codes.`);
+      }
+      return;
+    }
+    const rect = els.mapFrame.getBoundingClientRect();
+    mapWidth = Math.max(640, Math.round(rect.width || 1280));
+    mapHeight = Math.max(440, Math.round(rect.height || 680));
+    mapSvg.attr('viewBox', `0 0 ${mapWidth} ${mapHeight}`);
+    mapSvg.attr('preserveAspectRatio', 'xMidYMid meet');
+    mapSvg.selectAll('*').remove();
+    mapSvg.append('title').text(`${REGIONS[currentRegion].label} country map`);
+
+    const featureCollection = { type: 'FeatureCollection', features: currentFeatures };
+    mapProjection = d3Ref.geoNaturalEarth1();
+    const pad = Math.max(18, Math.min(38, Math.round(Math.min(mapWidth, mapHeight) * 0.035)));
+    mapProjection.fitExtent([[pad, pad], [mapWidth - pad, mapHeight - pad]], featureCollection);
+    mapPath = d3Ref.geoPath(mapProjection);
+
+    mapRoot = mapSvg.append('g').attr('class', 'map-zoom-root');
+    countryLayer = mapRoot.append('g').attr('class', 'countries-layer');
+
+    const visibleCountries = countryLayer.selectAll('path.country-shape')
+      .data(currentFeatures, (feature) => feature.__geoId)
+      .join('path')
+      .attr('class', 'country country-shape')
+      .attr('d', mapPath)
+      .attr('fill', featureFill)
+      .attr('role', 'button')
+      .attr('tabindex', 0)
+      .attr('aria-label', (feature) => feature.__geoName)
+      .attr('vector-effect', 'non-scaling-stroke');
+    attachCountryEvents(visibleCountries);
+    visibleCountries.on('keydown', function (event, feature) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        handleCountryClick(feature);
+      }
+    });
+
+    const hitAreas = countryLayer.selectAll('path.country-hit')
+      .data(currentFeatures, (feature) => feature.__geoId)
+      .join('path')
+      .attr('class', 'country-hit')
+      .attr('d', mapPath)
+      .attr('aria-hidden', 'true');
+    attachCountryEvents(hitAreas);
+
+    const smallCountries = currentFeatures.filter((feature) => {
+      const bounds = mapPath.bounds(feature);
+      const width = Math.abs(bounds[1][0] - bounds[0][0]);
+      const height = Math.abs(bounds[1][1] - bounds[0][1]);
+      return Number.isFinite(width) && Number.isFinite(height) && (width < 5 || height < 4);
+    });
+    const markers = countryLayer.selectAll('circle.country-marker')
+      .data(smallCountries, (feature) => feature.__geoId)
+      .join('circle')
+      .attr('class', 'country-marker')
+      .attr('cx', (feature) => mapPath.centroid(feature)[0])
+      .attr('cy', (feature) => mapPath.centroid(feature)[1])
+      .attr('r', 3.2)
+      .attr('aria-hidden', 'true');
+    attachCountryEvents(markers);
+
+    zoomBehavior = d3Ref.zoom()
+      .scaleExtent([1, 10])
+      .translateExtent([[0, 0], [mapWidth, mapHeight]])
+      .extent([[0, 0], [mapWidth, mapHeight]])
+      .on('zoom', (event) => {
+        if (mapRoot) mapRoot.attr('transform', event.transform);
+      });
+    mapSvg.call(zoomBehavior).on('dblclick.zoom', null);
+    mapSvg.call(zoomBehavior.transform, d3Ref.zoomIdentity);
+    refreshMapStyles();
+    hideTooltip();
+    els.mapStatus.hidden = true;
+  }
+
+  function adjustZoom(factor) {
+    if (!mapSvg || !zoomBehavior) return;
+    mapSvg.transition().duration(180).call(zoomBehavior.scaleBy, factor);
+  }
+
+  function resetMapView() {
+    if (!mapSvg || !zoomBehavior) return;
+    mapSvg.transition().duration(220).call(zoomBehavior.transform, d3Ref.zoomIdentity);
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-region]').forEach((button) => {
+      button.addEventListener('click', () => setRegion(button.dataset.region));
+    });
+    document.querySelectorAll('[data-mode]').forEach((button) => {
+      button.addEventListener('click', () => setMode(button.dataset.mode));
+    });
+    els.startRound.addEventListener('click', () => beginRound(getRegionFeatures(currentRegion), true));
+    els.restartRound.addEventListener('click', () => restartCurrentRound(true));
+    els.summaryRestart.addEventListener('click', () => restartCurrentRound(true));
+    els.reviewMissed.addEventListener('click', () => {
+      if (!round) return;
+      const missed = round.sourceFeatures.filter((feature) => {
+        const result = round.results.get(feature.__geoId);
+        return result && result.misses > 0;
+      });
+      if (!missed.length) return;
+      if (currentMode !== 'quiz') setMode('quiz');
+      beginRound(missed, true);
+      els.roundSummary.hidden = true;
+    });
+    els.resetMap.addEventListener('click', resetMapView);
+    els.mapReset.addEventListener('click', resetMapView);
+    els.zoomIn.addEventListener('click', () => adjustZoom(1.35));
+    els.zoomOut.addEventListener('click', () => adjustZoom(1 / 1.35));
+    els.map.addEventListener('mouseleave', hideTooltip);
+  }
+
+  function setupResizeHandling() {
+    const resize = () => {
+      if (resizeTimeout) window.clearTimeout(resizeTimeout);
+      resizeTimeout = window.setTimeout(() => {
+        if (allFeatures.length) renderMap();
+      }, 120);
+    };
+    window.addEventListener('resize', resize, { passive: true });
+    if ('ResizeObserver' in window) {
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(els.mapFrame);
+    }
+  }
+
+  function initialize() {
+    if (missingElements.length) {
+      showDiagnostic(`The Geography page is missing required HTML elements: ${missingElements.join(', ')}. Replace geography.html with the matching rebuild file.`);
+      return;
+    }
+
+    d3Ref = window.d3;
+    topojsonRef = window.topojson;
+    if (!d3Ref || typeof d3Ref.geoNaturalEarth1 !== 'function' || typeof d3Ref.geoPath !== 'function' || typeof d3Ref.zoom !== 'function') {
+      showDiagnostic('D3 was not found or is incomplete. Check that vendor/d3.min.js exists and loads before geography.js.');
+      return;
+    }
+    mapSvg = d3Ref.select(els.map);
+    if (!topojsonRef || typeof topojsonRef.feature !== 'function') {
+      showDiagnostic('TopoJSON Client was not found or is incomplete. Check that vendor/topojson-client.min.js exists and loads before geography.js.');
+      return;
+    }
+    const world = getWorldData();
+    if (!world) {
+      showDiagnostic('Local world map data was not found. Check that vendor/world-data.js loads window.WORLD_ATLAS_DATA (or a supported worldAtlasData/worldAtlas/worldData/WORLD_DATA global) before geography.js.');
+      return;
+    }
+    if (!world.objects || !world.objects.countries) {
+      showDiagnostic('The world data loaded, but its TopoJSON structure is missing world.objects.countries. Confirm vendor/world-data.js contains the world-atlas@2.0.2 countries-110m data.');
+      return;
+    }
+
+    let countryCollection;
+    try {
+      countryCollection = topojsonRef.feature(world, world.objects.countries);
+    } catch (error) {
+      showDiagnostic(`The local TopoJSON could not be converted. Expected topojson.feature(world, world.objects.countries). Details: ${error && error.message ? error.message : 'unknown conversion error'}`);
+      return;
+    }
+    const rawFeatures = countryCollection && countryCollection.type === 'FeatureCollection'
+      ? countryCollection.features
+      : (countryCollection ? [countryCollection] : []);
+    if (!rawFeatures.length) {
+      showDiagnostic('The local TopoJSON loaded, but it contains no country features in world.objects.countries.');
+      return;
+    }
+
+    allFeatures = rawFeatures.filter((feature) => feature && feature.geometry).map(decorateFeature);
+    currentFeatures = getRegionFeatures(currentRegion);
+    if (!currentFeatures.length) {
+      showDiagnostic('The world data loaded, but no country features were available for World mode. Check the countries-110m TopoJSON object and its numeric country IDs.');
+      return;
+    }
+
+    bindEvents();
+    renderMap();
+    beginRound(currentFeatures, false);
+    setupResizeHandling();
+  }
+
+  initialize();
 })();
