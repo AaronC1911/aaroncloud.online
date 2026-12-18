@@ -388,3 +388,15 @@
   .summary-heading { flex-direction: column; }
   .map-controls { top: 8px; left: 8px; }
 }
+/* Remove focus outlines from clicked map countries */
+#map path:focus,
+#map path:focus-visible,
+#map path:active,
+#map g:focus,
+#map g:focus-visible {
+    outline: none !important;
+}
+
+#map {
+    -webkit-tap-highlight-color: transparent;
+}
