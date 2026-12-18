@@ -1,0 +1,16 @@
+
+(async()=>{
+const svg=d3.select("#map"),W=960,H=540,g=svg.append("g");let projection=d3.geoMercator().translate([W/2,H/2]).scale(150),path=d3.geoPath(projection),features=[],mode="world",asked=null,score=0,total=0,available=[];
+const regions={africa:["Africa"],asia:["Asia"],europe:["Europe"],northAmerica:["North America"],southAmerica:["South America"],oceania:["Oceania"]};
+const regionFor=f=>{let c=projection(d3.geoCentroid(f));let lon=d3.geoCentroid(f)[0],lat=d3.geoCentroid(f)[1];if(lon> -25&&lon<60&&lat<38&&lat> -36)return"africa";if(lon>=60&&lon<=180)return"asia";if(lon>=-25&&lon<60&&lat>=35)return"europe";if(lon< -30&&lat>=0)return"northAmerica";if(lon< -30&&lat<0)return"southAmerica";if(lon>110&&lat<0)return"oceania";return"world"};
+const regionNames={africa:"Africa",asia:"Asia",europe:"Europe",northAmerica:"North America",southAmerica:"South America",oceania:"Oceania"};
+const countryName=f=>f.properties.name;
+function fit(){if(!features.length)return;let filtered=mode==="world"?features:features.filter(f=>regionFor(f)===mode);if(!filtered.length)filtered=features;let bounds=d3.geoBounds({type:"FeatureCollection",features:filtered}),[[x0,y0],[x1,y1]]=bounds;let center=[(x0+x1)/2,(y0+y1)/2];projection=d3.geoMercator().center(center).translate([W/2,H/2]);let obj={type:"FeatureCollection",features:filtered};let b=path.bounds(obj),dx=b[1][0]-b[0][0],dy=b[1][1]-b[0][1],s=.88/Math.max(dx/W,dy/H);projection.scale(150*s).translate([W/2-(b[0][0]+b[1][0])/2*s,H/2-(b[0][1]+b[1][1])/2*s]);path=d3.geoPath(projection);draw();}
+function draw(){g.selectAll("path").data(features).join("path").attr("d",path).attr("class","").on("click",(e,f)=>choose(f));}
+function start(){mode=document.querySelector("#mode").value;available=features.filter(f=>mode==="world"||regionFor(f)===mode);score=0;total=0;next();fit();document.querySelector("#message").textContent="";}
+function next(){if(!available.length){document.querySelector("#question").textContent="No countries loaded for this mode.";return;}asked=available[Math.floor(Math.random()*available.length)];document.querySelector("#question").textContent="Find "+countryName(asked);document.querySelector("#score").textContent=`Score: ${score} / ${total}`;}
+function choose(f){if(!asked)return;total++;if(f.id===asked.id){score++;document.querySelector("#message").textContent="Correct!";f3= f;}else document.querySelector("#message").textContent="Not quite — try again.";document.querySelector("#score").textContent=`Score: ${score} / ${total}`;if(f.id===asked.id)setTimeout(next,650);}
+document.querySelector("#start").addEventListener("click",start);document.querySelector("#mode").addEventListener("change",start);document.querySelector("#resetZoom").addEventListener("click",fit);
+const zoom=d3.zoom().scaleExtent([1,8]).on("zoom",e=>g.attr("transform",e.transform));svg.call(zoom);
+try{const world=await d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json");features=topojson.feature(world,world.objects.countries).features;draw();start();}catch(err){document.querySelector("#question").textContent="Map data couldn't load. Check your internet connection and refresh.";document.querySelector("#message").textContent="The map data is hosted externally, so it needs internet access."}
+})();
