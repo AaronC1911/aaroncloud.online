@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World Geography — AaronCloud</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="geography.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script><script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+</head><body>
+<header class="site-header"><a class="wordmark" href="index.html">Aaron<span>Cloud</span></a><nav><a class="nav-tab" href="index.html">Home</a><a class="nav-tab active" href="index.html#games">Games</a></nav><div class="header-note">World Geography</div></header>
+<main class="geo-main">
+  <aside class="geo-sidebar">
+    <div class="eyebrow">GEOGRAPHY QUIZ</div><h1 class="geo-title">Find it<br><em>on the map.</em></h1>
+    <p class="geo-desc">Click the country named below. Pick a region or practice the whole world.</p>
+    <label for="mode">Game mode</label><select id="mode">
+      <option value="world">World</option><option value="africa">Africa</option><option value="asia">Asia</option><option value="europe">Europe</option><option value="northAmerica">North America</option><option value="southAmerica">South America</option><option value="oceania">Oceania</option>
+    </select>
+    <div class="target-label">FIND THIS COUNTRY</div><div id="target" class="target">Loading map…</div>
+    <div class="stats"><div><span>FOUND</span><strong id="found">0</strong></div><div><span>LEFT</span><strong id="left">—</strong></div><div><span>ACCURACY</span><strong id="accuracy">—</strong></div></div>
+    <div class="feedback" id="feedback">Choose a country on the map to begin.</div>
+    <button id="next" class="next-button">Skip country <span>→</span></button>
+    <button id="reset" class="reset-button">Restart mode</button>
+    <a class="back-link" href="index.html">← Back to AaronCloud</a>
+  </aside>
+  <section class="map-area"><div class="map-top"><span id="region-name">WORLD MAP</span><span>Click a country to answer</span></div><div id="map" aria-label="Interactive world map"></div><div class="map-legend"><span><i class="legend-unfound"></i>Not found</span><span><i class="legend-found"></i>Found</span><span><i class="legend-wrong"></i>Last miss</span></div></section>
+</main>
+<script src="geography.js"></script></body></html>
