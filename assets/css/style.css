@@ -29,3 +29,13 @@ footer{border-top:1px solid var(--line);padding:25px 0;color:var(--muted);font-s
 .map-frame{background:#dce6ef;border-radius:7px;overflow:hidden;min-height:300px;position:relative}#map{width:100%;height:min(65vh,650px);display:block;touch-action:none}#map path{stroke:#f6f8fb;stroke-width:.6;fill:#91b4cc;cursor:pointer;transition:fill .12s}#map path:hover{fill:#e8bd67}#map path.correct{fill:#62a88c}#map path.wrong{fill:#e08c83}.message{min-height:30px;color:#e9d39a;padding-top:8px}
 @media(max-width:850px){.hero{grid-template-columns:1fr}.hero-art{min-height:300px}.cards{grid-template-columns:1fr 1fr}.nav{height:auto;min-height:65px;flex-wrap:wrap;padding:12px 0}nav{flex-wrap:wrap}}
 @media(max-width:560px){.cards{grid-template-columns:1fr}.section-head,.banner,.foot{align-items:flex-start;flex-direction:column}.hero{padding-top:55px}}
+/* Geography quiz map styling */
+.map-frame{background:#1879b9!important;border:1px solid #3d8fc3;overflow:hidden;position:relative;min-height:420px;border-radius:10px}
+#map{display:block;width:100%;height:auto;min-height:420px;touch-action:none;cursor:grab;background:#1879b9}
+#map:active{cursor:grabbing}
+.country{fill:#f4f5f6;stroke:#8ba2b1;stroke-width:.65;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .14s,stroke .14s}
+.country:hover{fill:#ffe27a;stroke:#fff;stroke-width:1.5}
+.country.outside-region{fill:#f4f5f6;opacity:.22;pointer-events:none}
+.country.found{fill:#39b86a!important;stroke:#e4fff0!important}
+.country.wrong-flash{fill:#e74b4b!important;stroke:#fff!important}
+.map-cursor-label{position:fixed;z-index:9999;pointer-events:none;opacity:0;background:#101827;color:#fff;border:1px solid #8194aa;border-radius:4px;padding:6px 9px;font:13px system-ui,sans-serif;box-shadow:0 4px 12px #0004;transition:opacity .08s}
