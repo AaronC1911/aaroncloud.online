@@ -1,15 +1,45 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AaronCloud — Geography</title>
-<link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="assets/css/geography.css">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geography Game | AaronCloud</title>
 
-</head><body><header><div class="wrap nav"><a class="brand" href="index.html">Aaron<span>Cloud</span></a><nav><a href="index.html">Home</a><a href="games.html">Games</a><a href="about.html">About</a></nav><a class="nav-cta" href="geography.html">Play geography</a></div></header>
-<main class="wrap"><section class="page-hero geo-hero"><div class="eyebrow">Geography game</div><h1>Find countries<br><span class="shine">on the map.</span></h1><p>Choose a region, start a round, and click each country as it comes up. Keep an eye on your accuracy and see how quickly you can finish.</p></section>
-<section class="game-shell geo-shell"><div class="geo-topline"><div><div class="geo-label">Choose a map</div><div class="region-tabs" id="regionTabs"><button data-region="world" class="active">World</button><button data-region="africa">Africa</button><button data-region="asia">Asia</button><button data-region="europe">Europe</button><button data-region="northAmerica">North America</button><button data-region="southAmerica">South America</button><button data-region="oceania">Oceania</button></div></div><div class="geo-actions"><button id="startRound" class="geo-primary">Start Round</button><button id="restartRound">Restart Round</button><button id="resetMap">Reset Map View</button></div></div>
-<div class="quiz-hud"><div class="target-box"><span class="hud-label">Find this country</span><strong id="target">Press Start Round</strong><small id="feedback">Select a region above, then start playing.</small></div><div class="hud-stats"><div><span class="hud-label">Accuracy</span><strong id="accuracy">—</strong></div><div><span class="hud-label">Progress</span><strong id="progress">0 / 0</strong></div><div><span class="hud-label">Remaining</span><strong id="remaining">—</strong></div><div><span class="hud-label">Time</span><strong id="timer">00:00</strong></div></div></div>
-<div class="map-tools"><span>Scroll to zoom · Drag to move</span><div><button id="zoomIn" aria-label="Zoom in">+</button><button id="zoomOut" aria-label="Zoom out">−</button></div></div>
-<div class="map-frame" id="mapFrame"><div id="mapLoading" class="map-state">Checking D3 and TopoJSON libraries...</div><svg id="map" viewBox="0 0 1100 620" role="img" aria-label="Clickable country map"></svg><div id="mapError" class="map-state map-error" hidden><p id="mapErrorText"></p><button id="retryMap" type="button">Retry</button></div></div><div id="roundSummary" class="round-summary" hidden></div><div class="map-legend"><span><i class="legend-land"></i> Country</span><span><i class="legend-first"></i> First try</span><span><i class="legend-second"></i> Second try</span><span><i class="legend-third"></i> Third try</span><span><i class="legend-missed"></i> Revealed after 3 misses</span></div></section></main>
-<footer><div class="wrap foot"><span>AaronCloud · Made for fun by Aaron</span><span>More little projects coming as I make them.</span></div></footer>
-<script src="assets/vendor/d3.min.js"></script>
-<script src="assets/vendor/topojson-client.min.js"></script>
-<script src="assets/vendor/world-data.js"></script>
-<script src="assets/js/geography.js"></script></body></html>
+    <!-- Shared site stylesheet -->
+    <link rel="stylesheet" href="assets/css/style.css">
+
+    <!-- Geography game stylesheet (repo root) -->
+    <link rel="stylesheet" href="geography.css">
+</head>
+<body>
+
+    <header>
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="games.html">Games</a>
+            <a href="geography.html" class="active">Geography</a>
+            <a href="about.html">About</a>
+        </nav>
+    </header>
+
+    <main>
+        <section class="geography-container">
+            <h1>Geography Game</h1>
+            <p>Test your knowledge of countries around the world.</p>
+
+            <div id="geography-game">
+                <!-- Geography game interface is populated by geography.js -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Local libraries (repo root vendor folder) -->
+    <script src="vendor/d3.min.js"></script>
+    <script src="vendor/topojson-client.min.js"></script>
+    <script src="vendor/world-data.js"></script>
+
+    <!-- Geography game script (repo root) -->
+    <script src="geography.js"></script>
+
+</body>
+</html>
