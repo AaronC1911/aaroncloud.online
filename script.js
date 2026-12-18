@@ -1,1 +1,0 @@
-let busy=false;window.addEventListener('scroll',()=>{if(!busy){document.body.classList.add('shift');busy=true;setTimeout(()=>{document.body.classList.remove('shift');busy=false},900)}});document.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{document.body.classList.add('shift');setTimeout(()=>document.body.classList.remove('shift'),1000)}));
