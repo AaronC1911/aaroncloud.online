@@ -2,22 +2,22 @@
 
 Launch [Breakfall](../mma.html) through GitHub Pages or any static HTTP server serving the root of this repository. Use a current WebGL-enabled browser. In Node.js 22.12 or later, run `node mma/test.mjs` from the root for the combat and CPU simulation checks.
 
-The Technical MMA menu and weigh-in layouts adapt two screenshots provided by the site owner. Breakfall runs its own fighting simulation and has no Roblox account integration or purchases.
+The browser simulation, 3D rigs and camera system run locally. The fight presentation adapts the site owner's two screenshots and eight recordings. There is no Roblox account integration or paid content.
 
-## Controls and sources
+## Playing a bout
 
-The [official listing](https://www.roblox.com/games/100580661895757/Technical-Ragdoll-MMA) describes the fighting systems but does not list every key. A [community gameplay guide](https://www.technical--ragdoll--mma.wiki/en/builds/technical-ragdoll-mma-best-builds) reports left click for jab, right click for cross, Q for lead hook and Space for guard. The [block guide](https://www.technical--ragdoll--mma.wiki/en/mechanics/technical-ragdoll-mma-block) also reports Space. Menu shortcuts follow the screenshots. Other combat bindings are browser defaults. Open **Controls** for the complete mappings.
+- **Fight Now** shows a matchup, arena flyover, division and weigh-in. Space skips an offline introduction or confirms a legal build in Fight Prep. Use A and D to adjust a slider, T for a valid build and R to reset. You can disable the 45-second prep timer under Settings → Interface. The middleweight range comes from the reference material. Other division limits are browser tuning values.
+- Standard matches have three five-minute rounds at 2.5× clock speed and 15-second breaks. Damage persists between rounds. Judges score damage, takedowns and knockdowns if time expires. Sparring is a single three-minute practice round. Teams fight simultaneously with CPU partners. Eliminate all opponents to win early.
+- **Controls** shows the nine keyboard and mouse categories from the settings recording. Highlight a category to read its bindings. Click a binding and press another listed key or mouse button to swap. Reset Keys restores the defaults. The separate Browser section covers pause, skip, middle-click feint, the extra camera button and the timed leg check. Browser input interprets holds at 185 ms and double taps within 255 ms. The exact Roblox input windows, hidden values and physics are unknown.
+- WASD follows the camera. Double-tap movement to slip. X lowers or raises the fighting stance. Use P for first person and H for the controls. The wheel switches targets. Tap R in teams. In singles, J cycles the three browser signature strikes and R spends a full signature bar.
+- Click left or right to jab or cross. Tap Q/E for hooks, hold for overhands or double-tap for elbows. Z/C throw uppercuts. Shift targets the body. Tap F/V for round kicks, hold for teeps, add Shift to go high or Ctrl/R to go low. Double-tapping a kick also goes low.
+- Space protects the head. Shift + Space protects the body. Time the low guard against a kick or shot to check, catch or sprawl. F/V sweeps a caught kick. Holding block alone recovers stamina at 94% of the usual stationary rate. Impact wears down each arm separately. Head, torso and leg damage affect recovery, mobility and vulnerability.
+- Tap G for clinch or double-tap for a collar tie. Use Shift with W, A, S or D for transitions. Shift + G shoots. Keep G down and release Shift to lift, then release G to slam or press Shift again to set down. From the top hold W, then Q/E to punch. R attacks the arm. From below hold S to push, Shift + S to escape and G to rise. The classic touch pad is a smaller contextual set of moves.
+- The final exchange replays automatically from buffered simulation states. Space skips the replay and winner announcement. Use Q/E for per-round statistics, 1–3 for celebrations, R for a CPU rematch, F for the next matchup and Enter to return home.
+- Sparring and online play award no XP. Ranked and Career use local progression. Career requires three wins in each of two divisions. Three fighter presets, settings and the last 50 results are stored in the browser.
+- The simulation runs at fixed 60 Hz with momentum, inverse kinematics, paired grappling poses and a joint-constrained ragdoll. Low uses a painted audience, reduced resolution and simpler lighting. Higher presets add 3D spectators, effects and on High and Ultra, shadow maps and WebGL 2 multisampling.
+- The mono MP3 combines edited excerpts from the supplied recordings. Audio begins after a user gesture. Music, game effects and menu sounds have separate gain controls. Some crowd noise remains in individual samples. The game keeps running if audio decoding is unavailable.
 
-- **Fight Now** opens Fight Prep. Use T for an on-weight build, R to reset and Space to start. A/D adjusts the selected slider. The midweight interval is taken from the supplied image. Other division limits are browser tuning values. Choose **Save build** to keep a weigh-in for future matches.
-- **WASD** follows the camera. In Broadcast use A and D to close or widen the gap. Hold Shift, F or R during a click to change strikes. Space guards high and Shift + Space guards low. Tap V repeatedly to escape from underneath. Switch stance with N and camera with C.
-- The white bar tracks the lower of head and body health. Yellow shows stamina. The six body regions change from white to yellow, orange and pink as damage builds. Blocking recovers stamina at 94% of the resting rate when stationary. Hits on the guard damage individual arms.
-- In teams, your fighter has a lime ring. Blue marks teammates and red marks opponents. Tab changes targets.
-
-- Fight Now and Quick Match use two-minute single rounds. The judges score damage, takedowns and knockdowns. Teams fight simultaneously with CPU partners. A team wins early by eliminating all opponents.
-- CPU sparring lasts up to three minutes. Sparring and online play award no progression. Ranked uses local CPU opponents. Career requires three wins in each of two different weight classes. Changing the build changes the division. All cosmetics are free. Three presets, profile level, the last 50 results and a local leaderboard are stored in the browser.
-- Training focus lowers stamina costs for selected moves. Height, muscle and fat affect the build. Weight classes, ratings and damage are game tuning values.
-- The simulation uses fixed steps, momentum and joint constraints for falls. Strikes use timed reach, facing and defense checks. Standing poses use inverse kinematics. Grappling uses paired animations. Replay uses a short buffer of recent states.
-- Low reduces resolution and effects and omits spectators and shadow maps. Medium adds spectators. High and Ultra enable shadow maps and, on WebGL 2, multisampling. Performance varies by GPU.
 
 ## Optional online sparring
 

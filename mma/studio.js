@@ -1,4 +1,4 @@
-import { build, divisions, limits, ranges, styles } from './fight.js?v=2'
+import { build, divisions, limits, ranges, styles } from './fight.js?v=3'
 export const titles = [
   'Contender',
   'The Howl',
@@ -105,7 +105,7 @@ export function prepMarkup(d) {
  <div class="meter"><i></i><b id="needle"></b><span id="minlbs"></span><span id="maxlbs"></span></div>
  <div class="pair">Your weight <b id="lbs"></b></div><strong id="onweight"></strong><p id="weightNote"></p></div>
  <div class="prepActions"><button data-do="random">Random build <kbd>T</kbd></button><button data-do="ready" id="ready">Ready <kbd>Space</kbd></button><div class="hotkeys"><kbd>A / D</kbd> Change &nbsp; <kbd>R</kbd> Reset</div></div></div>
- <div class="editor"><div class="vs">Body & stance <span>VS ${d.name}</span>${d.clock ? '<time id="clock">0:45</time>' : ''}</div>
+ <div class="editor"><div class="vs">Body & stance <span>VS ${d.name}</span>${d.clock ? '<small class="prepTime">Time left</small><time id="clock">0:45</time>' : ''}</div>
  ${groupRows}<h4>Weigh-in</h4><div class="pair">Weight <b id="weightRow"></b></div><label>Save build <span><output id="scope"></output> <input id="saveBuild" type="checkbox"></span></label>${stance}
  </div></div><div id="ratings"></div>`
 }
@@ -197,46 +197,5 @@ export function roll(d) {
     height: [164, 173, 181, 199, 203][d.division],
     ...(d.division === 4 ? { muscle: 90 } : {}),
   })
-}
-export function controlsMarkup() {
-  const entries = [
-    ['LMB / RMB', 'Jab / cross'],
-    ['Q', 'Lead hook'],
-    ['Space', 'High guard'],
-    ['W A S D', 'Move relative to camera'],
-    ['Shift + L / R click', 'Hook / uppercut'],
-    ['F + L / R click', 'Leg / body kick'],
-    ['R + L / R click', 'Head kick / teep'],
-    ['Middle click / O', 'Feint'],
-    ['Space + Shift', 'Low guard'],
-    ['Z / X', 'Slip left / right'],
-    ['Shift', 'Duck'],
-    ['H / Y', 'Check / catch kick'],
-    ['G / T', 'Clinch / shoot'],
-    ['V', 'Hold to sprawl'],
-    ['N', 'Switch stance'],
-    ['L / R click', 'Clinch hook / knee'],
-    ['G → G → T', 'Clinch to underhook, lock, slam'],
-    ['V', 'Shove or escape a catch'],
-    ['T', 'Sweep a caught kick'],
-    ['L / R click', 'Ground strikes from top'],
-    ['G / V', 'Submit / rise from top'],
-    ['V / T', 'Escape / reverse from bottom'],
-    ['Tab', 'Select target in teams'],
-    ['C / B', 'Camera / emote'],
-    ['Esc', 'Pause offline / leave online'],
-    ['J K Q E', 'Keyboard punches'],
-    ['1 2 3 4', 'Keyboard kicks'],
-  ]
-  const list = (items) =>
-    '<div class="reference">' +
-    items.map(([k, v]) => `<div><kbd>${k}</kbd> ${v}</div>`).join('') +
-    '</div>'
-  return (
-    '<h3>Community-reported PC inputs</h3>' +
-    list(entries.slice(0, 3)) +
-    '<p>Menu and prep shortcuts follow the supplied screens. All other combat keys below are browser defaults. They could not be confirmed for Roblox.</p><h3>Browser defaults</h3>' +
-    list(entries.slice(3))
-  )
 }
 export const anatomy = `<svg viewBox="0 0 56 88" aria-label="Damage by body part"><circle cx="28" cy="10" r="9"/><path d="M16 21H40L36 49H20Z"/><path d="M42 21L50 25L55 50L47 52L41 36Z"/><path d="M14 21L6 25L1 50L9 52L15 36Z"/><path d="M29 51H37L43 85H34Z"/><path d="M27 51H19L13 85H22Z"/></svg>`

@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import { clamp, moves } from './fight.js?v=2'
+import { clamp, moves, strikingSide } from './fight.js?v=3'
 const V = (...a) => new T.Vector3(...a),
   up = V(0, 1, 0),
   sides = [-1, 1]
@@ -25,7 +25,7 @@ function solid(parent, geo, color, x = 0, y = 0, z = 0, w = 1, h = 1, d = 1) {
       color,
       new T.MeshStandardMaterial({
         color,
-        roughness: 0.71,
+        roughness: 0.62,
         flatShading: false,
       }),
     )
@@ -70,30 +70,41 @@ function pose(a, time) {
       )
     : 0
   const lead = a.lead ? -1 : 1,
-    hand = ['jab', 'hook', 'feint', 'inside'].includes(m) ? lead : -lead
+    hand = strikingSide(a, m) ? -1 : 1
   const kick = ['low', 'body', 'high', 'teep', 'sweep'].includes(m) ? hit : 0
   const duck =
     a.bend * 0.26 +
     (m === 'shoot' ? hit * 0.42 : 0) +
     (a.guard === 'sprawl' ? 0.32 : 0)
-  const lean = a.lean * 0.22 + a.sway * 0.024,
+  const lean =
+      a.lean * 0.26 +
+      a.sway * 0.038 +
+      (a.hurt ? Math.sin(a.hurt * 9) * 0.1 : 0),
     breath =
       Math.sin(time * (a.stamina < 40 ? 5 : 2.7) + a.id) *
       (0.012 + (100 - a.stamina) * 0.00014)
   const bob = 0.025 * Math.sin(a.step * 2) * a.pace,
-    drop = duck - bob
+    drop =
+      duck -
+      bob +
+      (a.toBody ? hit * 0.18 : 0) +
+      (a.hurt ? Math.sin(a.hurt * 12) * 0.045 : 0)
   const punch = [
     'jab',
     'cross',
     'hook',
     'uppercut',
+    'elbow',
+    'overhand',
     'inside',
     'hammer',
     'feint',
   ].includes(m)
     ? hit
     : 0
-  const twist = hand * punch * 0.14 + lead * (0.05 - kick * 0.21)
+  const twist =
+    hand * punch * (m === 'overhand' ? 0.26 : 0.183) +
+    lead * (0.05 - kick * 0.21)
   const leg = a.b.legs * 0.008,
     arm = 1 + a.b.arms * 0.01
   const p = {
@@ -101,12 +112,20 @@ function pose(a, time) {
     chest: V(
       lean * 0.63,
       1.38 - drop + breath,
-      0.06 + duck * 0.41 - kick * 0.16 - a.recoil * 0.027,
+      0.06 +
+        (m === 'overhand' ? 0.19 : 0.105) * hit +
+        duck * 0.41 -
+        kick * 0.16 -
+        a.recoil * 0.027,
     ),
     head: V(
       lean,
       1.64 - drop + breath,
-      0.135 + duck * 0.55 - a.recoil * 0.056 - kick * 0.27,
+      0.135 +
+        (m === 'overhand' ? 0.25 : 0.134) * hit +
+        duck * 0.55 -
+        a.recoil * 0.056 -
+        kick * 0.27,
     ),
   }
   for (const i of sides) {
@@ -122,16 +141,13 @@ function pose(a, time) {
     ))
     if (a.preview) ankle.z *= a.portrait ? 0.36 : 0.69
     ankle.y += Math.max(0, Math.cos(a.step) * i) * 0.1 * a.pace
-    let lift = front
-      ? a.guard === 'check'
+    let lift =
+      front && a.guard === 'check'
         ? 0.87
-        : m === 'teep'
-          ? kick
-          : 0
-      : m === 'knee'
-        ? hit
-        : m !== 'teep'
-          ? kick
+        : i === hand
+          ? m === 'knee'
+            ? hit
+            : kick
           : 0
     if (!front && a.mode === 'caught') lift = 1
     if (lift) {
@@ -187,33 +203,75 @@ function pose(a, time) {
       shoulder.y += front ? 0.055 : 0
     }
     glove.z += (arm - 1) * 0.65
-    if (a.portrait) glove.set(i * 0.34, 0.86 + breath, 0.18)
-    if (a.emote > 0) {
-      const salute = Math.sin(Math.PI * clamp(a.emote / 1.2))
-      glove.lerp(V(i * 0.39, 1.98, 0.2), salute)
+    if (a.portrait || a.relax || a.loose)
+      glove.set(i * 0.338, 0.86 + breath, 0.18)
+    if (a.portrait) glove.z -= 0.125
+    if (a.emote > 0 || a.raise) {
+      const k = a.raise || Math.sin(Math.PI * clamp(a.emote / 1.2)),
+        u = a.gesture
+      if (a.raiseSide === undefined || a.raiseSide === i)
+        glove.lerp(
+          u === 1
+            ? V(i * 0.29, 1.32, 0.62)
+            : u === 2
+              ? V(i * 0.74, 1.5, 0.18)
+              : u === 3
+                ? V(i * 0.24, i < 0 ? 1.71 : 0.96, 0.3)
+                : u === 4
+                  ? V(i * 0.117, 1.36, 0.45)
+                  : u === 5
+                    ? V(i * 0.45, 1.43, 0.4 + 0.23 * Math.sin(13 * time))
+                    : V(i * (a.raiseSide ? 0.45 : 0.39), 2, 0.15),
+          k,
+        )
     }
+    if (a.ref && a.raise)
+      glove.lerp(V(i * 0.57, i === a.raiseSide ? 1.93 : 1.13, 0.16), a.raise)
     if (a.guard === 'high') glove.set(lean + i * 0.098, 1.635 - drop, 0.316)
     if (a.guard === 'low') glove.set(i * 0.118, 1.208, 0.278)
     if (a.guard === 'catch') glove.set(i * 0.147, 1.13, 0.55)
     if (a.mode === 'clinch' || a.mode === 'catch')
       glove.set(
         i * (a.grip ? 0.235 : 0.263),
-        a.mode === 'catch' ? 0.93 : a.grip === 2 ? 1.06 : 1.36,
+        a.mode === 'catch'
+          ? 0.93
+          : a.grip === 4 || a.grip === 1
+            ? 1.59
+            : a.grip >= 2
+              ? 1.06
+              : 1.36,
         0.51,
       )
-    if (['tie', 'underhook', 'lock', 'shove', 'slam', 'shoot'].includes(m))
+    if (
+      [
+        'tie',
+        'collar',
+        'trip',
+        'back',
+        'underhook',
+        'lock',
+        'shove',
+        'slam',
+        'shoot',
+      ].includes(m)
+    )
       glove.lerp(
         V(i * 0.22, m === 'shoot' ? 0.63 : m === 'slam' ? 1.54 : 1.27, 0.77),
         hit,
       )
     if (i === hand && punch) {
       const arc = Math.sin(v * Math.PI)
-      const hook = m === 'hook' || m === 'inside'
+      const hook = ['hook', 'inside', 'elbow', 'overhand'].includes(m)
       glove.lerp(
         V(
           hook ? i * (0.04 + arc * 0.66) : i * 0.066,
-          m === 'uppercut' ? 1.71 - arc * 0.76 : 1.614,
-          (hook ? 0.743 : 0.915) * arm,
+          (a.toBody ? 1.1 : 1.614) +
+            (m === 'overhand'
+              ? 0.51 * arc
+              : m === 'uppercut'
+                ? 0.09 - arc * 0.76
+                : 0),
+          (m === 'elbow' ? 0.41 : hook ? 0.815 : 0.962) * arm,
         ),
         m === 'feint' ? punch * 0.45 : punch,
       )
@@ -224,6 +282,29 @@ function pose(a, time) {
       0.312 * arm,
       V(i * (m === 'hook' ? 1.5 : 0.46), -1, -0.4),
     )
+    if (m === 'elbow' && i === hand)
+      p['el' + i].lerp(V(i * 0.03, a.toBody ? 1.16 : 1.61, 0.781), punch)
+    if (a.mode === 'clinch') {
+      if (a.grapple) glove.set(i * 0.22, 0.68 + a.lift * 0.54, 0.55)
+      if (a.rearHold) glove.set(i * 0.19, 1.09, 0.12)
+      if (a.grip === 3) glove.set(i * 0.12, 1.1, 0.66)
+    }
+  }
+  if (a.rivalGrip === 4) {
+    p.chest.y -= 0.15
+    p.head.y -= 0.22
+    p.head.z += 0.16
+  }
+  if (a.carried) {
+    for (const pt of Object.values(p)) pt.y += a.carried * 0.49
+    for (const i of sides) p['ank' + i].z -= 0.39 * a.carried
+    p.head.z += 0.42 * a.carried
+  }
+  if (a.grapple && a.mode === 'clinch') {
+    p.chest.y -= 0.31 * (1 - a.lift)
+    p.head.y -= 0.4 * (1 - a.lift)
+    p.head.x += 0.18
+    p.head.z += 0.21
   }
   if (a.mode === 'bottom' || a.mode === 'top') {
     const top = a.mode === 'top',
@@ -231,8 +312,8 @@ function pose(a, time) {
     const q = top
       ? {
           pel: V(0, 0.55, 0.16),
-          chest: V(0, 0.97, 0.38),
-          head: V(0, 1.17, 0.53),
+          chest: V(0, 0.77 + 0.26 * a.posture, 0.57 - 0.22 * a.posture),
+          head: V(0, 0.86 + 0.38 * a.posture, 0.81 - 0.28 * a.posture),
         }
       : {
           pel: V(0, 0.16, -0.06),
@@ -252,6 +333,22 @@ function pose(a, time) {
         q['hand' + i].lerp(V(0, 0.33, 1.11), hit)
         q.chest.y -= 0.24 * hit
         q.head.y -= 0.25 * hit
+      }
+      if (top) {
+        q['el' + i].y -= 0.28 * (1 - a.posture)
+        if (m !== 'hammer') q['hand' + i].y -= 0.39 * (1 - a.posture)
+      }
+      if (sub) {
+        if (top) {
+          q.pel.x = -0.18
+          q.chest.x = -0.33
+          q.head.x = -0.37
+          q['hand' + i].set(-0.162 + i * 0.065, 0.64, 0.82)
+          q['el' + i].set(-0.26 + i * 0.18, 0.57, 0.63)
+        } else {
+          q['hand1'].set(0.17, 0.68, -0.41)
+          q['el1'].set(0.2, 0.39, -0.48)
+        }
       }
       if (!top && m === 'escape') q.pel.y += hit * 0.21
     }
@@ -376,7 +473,7 @@ function trunk(b, bulk) {
   g.computeVertexNormals()
   return g
 }
-export function fighter(scene, b, bare) {
+export function fighter(scene, b, bare, referee = false) {
   const root = group(scene),
     face = group(root),
     torso = group(root),
@@ -393,7 +490,7 @@ export function fighter(scene, b, bare) {
     belt = solid(root, tube, '#101324')
   const bodyMesh = trunk(b, bulk)
   solid(torso, bodyMesh, skin)
-  if (b.muscle > 35 && b.fat < 24)
+  if (!referee && b.muscle > 35 && b.fat < 24)
     for (let k = 0; k < 3; k++)
       for (const i of sides)
         solid(
@@ -402,10 +499,10 @@ export function fighter(scene, b, bare) {
           skin,
           i * 0.046,
           0.16 + k * 0.056,
-          0.094 + b.fat * 0.0013,
+          0.086 + b.fat * 0.0013,
           0.052,
           0.036,
-          0.022 + b.muscle * 0.00013,
+          0.017 + b.muscle * 0.00013,
         )
   for (const i of sides) {
     solid(
@@ -414,10 +511,10 @@ export function fighter(scene, b, bare) {
       skin,
       i * 0.093,
       0.396,
-      0.098 * bulk,
+      0.087 * bulk,
       0.128 * bulk,
       0.089,
-      0.078 * bulk,
+      referee ? 0.036 : 0.069 * bulk,
     )
     solid(face, ball, skin, 0.126 * i, 0, -0.013, 0.029, 0.046, 0.03)
     solid(
@@ -609,6 +706,28 @@ export function fighter(scene, b, bare) {
       elbow: solid(root, ball, skin, 0, 0, 0, 0.065, 0.072, 0.07),
     }
   })
+  if (referee) {
+    const dark = solid(torso, block, '#0c0b10', 0, 0.235, 0, 0.27, 0.414, 0.215)
+    torso.children.forEach((x) => (x.material = dark.material))
+    solid(torso, block, '#efbc27', -0.102, 0.394, 0.158, 0.044, 0.04, 0.011)
+    for (const l of limbs)
+      for (const k of [
+        'upper',
+        'shoulder',
+        'shin',
+        'foot',
+        'thigh',
+        'knee',
+        'trim',
+        'pants',
+        'wrap',
+      ])
+        l[k].material = dark.material
+    solid(face, tube, '#ae0c23', 0, 0.16, 0, 0.128, 0.12, 0.13)
+    solid(face, tube, '#ebe6d9', 0, 0.108, 0, 0.14, 0.036, 0.14)
+    solid(face, ball, '#d7202d', 0.039, 0.217, 0, 0.099, 0.048, 0.079)
+    solid(face, ball, '#f7efeb', 0.132, 0.19, 0, 0.046, 0.046, 0.046)
+  }
   const rig = {
     root,
     dispose: () => bodyMesh.dispose(),
@@ -734,11 +853,11 @@ export function firstPersonArms(camera, b, bare) {
         'inside',
         'hammer',
         'uppercut',
+        'elbow',
+        'overhand',
         'feint',
       ].includes(a.move)
-      const hand = ['jab', 'hook', 'inside', 'feint'].includes(a.move)
-        ? lead
-        : -lead
+      const hand = strikingSide(a, a.move) ? 1 : -1
       const progress = spec
         ? clamp(
             a.phase < spec[0]
@@ -755,14 +874,23 @@ export function firstPersonArms(camera, b, bare) {
               (a.move === 'feint' ? 0.42 : 1)
             : 0
         const x =
-          Math.min(0.26, (aspect * 0.265) / Math.min(1, aspect * 1.1)) * zoom
+          Math.min(0.284, (aspect * 0.286) / Math.min(1, aspect * 1.1)) * zoom
         const point = V(
           i * x,
           (high ? -0.108 : low ? -0.337 : -0.242) * zoom,
-          -0.437,
+          -0.493,
         )
-        point.lerp(V(i * 0.06, -0.027, -0.81), hit)
-        if (a.move === 'hook') point.x += i * Math.sin(hit * Math.PI) * 0.115
+        point.lerp(
+          V(
+            i * 0.06,
+            a.toBody ? -0.315 : -0.027,
+            a.move === 'elbow' ? -0.58 : -0.81,
+          ),
+          hit,
+        )
+        if (a.move === 'overhand') point.y += Math.sin(hit * Math.PI) * 0.174
+        if (a.move === 'hook' || a.move === 'elbow')
+          point.x += i * Math.sin(hit * Math.PI) * 0.115
         if (a.move === 'uppercut') point.y -= Math.sin(hit * Math.PI) * 0.14
         const elbow = V(i * x * 1.43, -0.52 * zoom, -0.22)
         glove.position.copy(point)

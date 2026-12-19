@@ -1,14 +1,16 @@
-import { build, controls, held, moves } from './fight.js?v=2'
-const prefix = 'aaroncloud-breakfall-v2-',
+import { build, commands, held, moves } from './fight.js?v=3'
+const prefix = 'aaroncloud-breakfall-v3-',
   queue = prefix + 'queue'
-const validKey = new Set([...Object.keys(controls), 'tab', 'emote', 'v'])
 export function safeInput(data) {
   return {
     ...(Number.isFinite(data?.yaw) ? { yaw: data.yaw } : {}),
     keys: Array.isArray(data?.keys)
       ? held.filter((k) => data.keys.includes(k))
       : [],
-    key: validKey.has(data?.key) ? data.key : '',
+    ...([0, 1].includes(data?.side) ? { side: data.side } : {}),
+    ...([0, 1, 2].includes(data?.pick) ? { pick: data.pick } : {}),
+    ...(data?.body === true ? { body: true } : {}),
+    key: commands.has(data?.key) ? data.key : '',
   }
 }
 // No remote HTML, identities, progression, or executable moves. Rebuild a guest's view
@@ -16,10 +18,28 @@ export function safeInput(data) {
 export function decode(data, template) {
   if (!Array.isArray(data?.people) || data.people.length !== 2) return
   const s = { ...template, events: [], end: null }
-  for (const k of ['time', 'elapsed']) {
+  for (const k of ['time', 'elapsed', 'rest', 'intro', 'round', 'serial']) {
     if (!Number.isFinite(data[k])) return
     s[k] = data[k]
   }
+  if (
+    ![1, 2, 3].includes(s.round) ||
+    !Array.isArray(data.cards) ||
+    data.cards.length > 2 ||
+    !data.cards.every(
+      (c) =>
+        Array.isArray(c) &&
+        c.length === 2 &&
+        c.every(
+          (row) =>
+            Array.isArray(row) &&
+            row.length === 9 &&
+            row.every(Number.isFinite),
+        ),
+    )
+  )
+    return
+  s.cards = data.cards
   s.people = []
   for (const p of template.people) {
     const remote = data.people[p.id]
@@ -50,6 +70,8 @@ export function decode(data, template) {
         remote.mode,
       ) ||
       ![0, 1].includes(f.lead) ||
+      ![-1, 0, 1].includes(f.side) ||
+      ![-1, 1 - f.id].includes(f.pair) ||
       !['', 'high', 'low', 'sprawl', 'check', 'catch'].includes(remote.guard)
     )
       return
@@ -76,7 +98,11 @@ export function decode(data, template) {
       data.end.reason,
     )
   )
-    s.end = { winner: data.end.winner, reason: data.end.reason }
+    s.end = {
+      winner: data.end.winner,
+      reason: data.end.reason,
+      finisher: data.end.winner,
+    }
   return s
 }
 let loading

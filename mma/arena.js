@@ -1,6 +1,6 @@
 import * as T from './lib/three.module.min.js'
-import { fighter, firstPersonArms } from './rig.js?v=2'
-import { clamp } from './fight.js?v=2'
+import { fighter, firstPersonArms } from './rig.js?v=3'
+import { clamp, build } from './fight.js?v=3'
 const V = (...a) => new T.Vector3(...a)
 const pi = Math.PI
 function canvasMap(w, h, paint) {
@@ -14,7 +14,7 @@ function canvasMap(w, h, paint) {
   return t
 }
 function mat(c, w) {
-  c.fillStyle = '#acb6cb'
+  c.fillStyle = '#131016'
   c.fillRect(0, 0, w, w)
   c.translate(w / 2, w / 2)
   c.scale(w / 12, w / 12)
@@ -30,44 +30,56 @@ function mat(c, w) {
     c.closePath()
     c.stroke()
   }
-  path(5.32, '#172139', 0.28)
-  path(5.05, '#172139', 0.035)
-  path(2.01, '#72809a', 0.044)
-  path(1.92, '#72809a', 0.012)
+  path(5.53, '#e81522', 0.19)
+  c.fillStyle = '#e5e0da'
+  c.fill()
+  path(4.11, '#d61524', 0.047)
+  path(3.99, '#171418', 0.071)
   c.textAlign = 'center'
-  c.fillStyle = '#344662'
-  c.save()
-  c.transform(1, 0, -0.25, 1, 0, 0)
-  for (let i = -1; i < 2; i++)
-    c.fillRect(i * 0.32 - 0.125, -0.72, 0.24, 0.96 - Math.abs(i) * 0.15)
-  c.restore()
-  c.font = 'italic 1000 .39px sans-serif'
-  c.fillText('BREAKFALL', 0, 0.76)
+  c.fillStyle = '#272124'
+  path(1.03, '#ffcb19', 0.077)
+  c.fill()
+  path(0.94, '#ffcb19', 0.023)
+  c.fillStyle = '#ffce12'
+  c.font = '900 .416px sans-serif'
+  c.fillText('TMMA', 0, 0.15)
+  const logos = [
+    'VOLT FANG',
+    'COLD RIDGE',
+    'TITANWAY',
+    'OCTOFUEL',
+    'VOLT FANG',
+    'COLD RIDGE',
+    'TITANWAY',
+    'OCTOFUEL',
+  ]
   for (let i = 0; i < 8; i++) {
-    c.fillStyle = i === 2 ? '#194bcb' : i === 6 ? '#bd1942' : '#37445f'
-    c.fillRect(-1.2, -4.55, 2.4, 0.085)
-    c.font = 'bold .23px sans-serif'
-    c.fillText(
-      i % 2 ? 'A A R O N C L O U D' : 'B F   /   F I G H T   N I G H T',
-      0,
-      -4.11,
-    )
+    c.fillStyle = i % 4 === 2 ? '#171415' : '#ce1420'
+    if (i % 2) {
+      c.fillRect(-1, -4.67, 2, 0.42)
+      c.fillStyle = '#fff'
+    }
+    c.font = '900 .25px sans-serif'
+    c.fillText(logos[i], 0, -4.37)
+    if (!(i % 4)) {
+      c.fillStyle = '#231e20'
+      c.font = '900 .318px sans-serif'
+      c.fillText('TECHNICAL MMA', 0, -2.58)
+      c.font = 'bold .089px sans-serif'
+      c.fillText('P R E S E N T E D   B Y   A A R O N C L O U D', 0, -2.39)
+    }
     c.rotate(pi / 4)
   }
 }
 function banner(c, w, h) {
-  c.fillStyle = '#121c34'
+  c.fillStyle = '#09060a'
   c.fillRect(0, 0, w, h)
-  c.fillStyle = '#d1fa40'
+  c.fillStyle = '#ffca42'
   c.fillRect(0, 1, w, 3)
   c.fillRect(0, h - 4, w, 3)
   c.textAlign = 'center'
   c.font = 'italic 900 46px sans-serif'
-  c.fillText(
-    '///     BREAKFALL     ///     FIGHT NIGHT     ///',
-    w / 2,
-    h * 0.64,
-  )
+  c.fillText('VOLT FANG        TECHNICAL MMA         TITANWAY', w / 2, h * 0.64)
 }
 function fence(c, w) {
   c.strokeStyle = '#0b1020'
@@ -109,9 +121,8 @@ function venue(scene) {
   const floor = mesh(
     scene,
     plane,
-    new T.MeshStandardMaterial({
+    new T.MeshLambertMaterial({
       map: canvasMap(1536, 1536, mat),
-      roughness: 0.83,
     }),
     0,
     0,
@@ -119,6 +130,7 @@ function venue(scene) {
   )
   floor.rotation.x = -pi / 2
   floor.scale.set(12, 12, 1)
+  floor.material.color.set('#ede8e5')
   floor.receiveShadow = true
   const walls = [],
     crowd = [],
@@ -133,6 +145,19 @@ function venue(scene) {
       s = Math.sin(theta),
       c = Math.cos(theta)
     const wall = new T.Group()
+    lights.push([5.34 * s, 0.012, 5.34 * c, 4.43, 0.09, 0.24, '#fa0b22', theta])
+    lights.push([5.5 * s, -0.005, 5.5 * c, 4.55, 0.06, 0.12, '#8a0013', theta])
+    for (let step = 0; step < 13; step++)
+      lights.push([
+        s * (7 + step * 0.54) + c * 2.34,
+        step * 0.272,
+        c * (7 + step * 0.54) - s * 2.34,
+        0.21,
+        0.034,
+        0.12,
+        '#ffcd40',
+        theta,
+      ])
     scene.add(wall)
     walls.push(wall)
     wall.rotation.y = theta
@@ -154,12 +179,8 @@ function venue(scene) {
     panel.scale.set(4.24, 2.16, 1)
     for (const y of [0.095, 2.17])
       mesh(wall, cube, unlit('#101527'), 0, y, 0).scale.set(4.25, 0.14, 0.135)
-    const col = [1, 2, 3].includes(i)
-      ? '#ff385e'
-      : [5, 6, 7].includes(i)
-        ? '#2676ff'
-        : '#d3fc49'
-    mesh(wall, cube, unlit(col), 0, 2.245, 0).scale.set(4.21, 0.016, 0.14)
+    const col = '#19151a'
+    mesh(wall, cube, unlit('#59030b'), 0, 0.22, 0).scale.set(4.21, 0.15, 0.14)
     mesh(
       wall,
       cube,
@@ -180,7 +201,7 @@ function venue(scene) {
         0.74,
         0.045,
         0.08,
-        col,
+        '#ffdc68',
         theta,
       ])
       for (let k = 0; k < 3; k++)
@@ -191,7 +212,7 @@ function venue(scene) {
           0.39,
           0.124,
           0.18,
-          k === 2 ? col : '#d4efff',
+          k === 2 ? '#ffe577' : '#463830',
           theta,
         ])
     }
@@ -205,7 +226,7 @@ function venue(scene) {
         r * 0.826,
         0.8,
         0.64,
-        '#101326',
+        '#09080a',
         theta,
       ])
       for (let k = -Math.floor(r * 0.77); k <= Math.floor(r * 0.77); k++) {
@@ -219,7 +240,7 @@ function venue(scene) {
             0.36,
             0.58,
             0.35,
-            ['#263c63', '#383752', '#23293e', '#1a2947', '#482844'][
+            ['#211e1d', '#39191c', '#2e2729', '#0c1940', '#544233'][
               Math.floor(Math.random() * 5)
             ],
             theta,
@@ -231,29 +252,133 @@ function venue(scene) {
             0.18,
             0.2,
             0.19,
-            '#56516a',
+            ['#896149', '#57362e', '#654035'][Math.abs(k + j) % 3],
             theta,
           ],
         )
       }
     }
   }
+  // A single baked tier keeps the small-device stands occupied without extra character rigs.
+  const fans = canvasMap(1024, 256, (c, w, h) => {
+    c.fillStyle = '#090609'
+    c.fillRect(0, 0, w, h)
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 32; col++) {
+        const x = (col + Math.random() * 0.55) * 33,
+          y = 28 + row * 48 + Math.random() * 11
+        const skin = ['#915a43', '#7a4f3c', '#41221d', '#af7252'][
+          Math.floor(Math.random() * 4)
+        ]
+        c.fillStyle = skin
+        c.beginPath()
+        c.ellipse(x, y, 7, 9, 0, 0, 2 * pi)
+        c.fill()
+        c.fillStyle = '#110d11'
+        c.beginPath()
+        c.arc(x, y - 3, 7, pi, 0)
+        c.fill()
+        c.fillStyle = [
+          '#102044',
+          '#471416',
+          '#262225',
+          '#442929',
+          '#181619',
+          '#3d3b38',
+        ][Math.floor(Math.random() * 6)]
+        c.beginPath()
+        c.ellipse(x, y + 32, 16, 23, 0, 0, 2 * pi)
+        c.fill()
+        if (Math.random() < 0.29) {
+          c.strokeStyle = skin
+          c.lineWidth = 4
+          for (const j of [-1, 1]) {
+            c.beginPath()
+            c.moveTo(x + j * 12, y + 22)
+            c.lineTo(x + j * 19, y - 8)
+            c.stroke()
+          }
+        }
+      }
+    }
+    const shade = c.createLinearGradient(0, 0, 0, 256)
+    shade.addColorStop(0, '#000d')
+    shade.addColorStop(1, '#0003')
+    c.fillStyle = shade
+    c.fillRect(0, 0, w, h)
+  })
+  const seats = new T.Group()
+  scene.add(seats)
+  for (let i = 0; i < 8; i++) {
+    const t = (i * pi) / 4,
+      seat = mesh(
+        seats,
+        plane,
+        unlit('white', fans),
+        9.45 * Math.sin(t),
+        1.39,
+        9.45 * Math.cos(t),
+      )
+    seat.rotation.y = t + pi
+    seat.scale.set(7.86, 3.15, 1)
+  }
+  const billboard = canvasMap(1024, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#080508'
+    ctx.fillRect(0, 0, w, h)
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#ffcb26'
+    ctx.font = '900 117px sans-serif'
+    ctx.fillText('TMMA', w / 2, 225)
+    ctx.fillStyle = 'white'
+    ctx.font = '900 75px sans-serif'
+    ctx.fillText('TECHNICAL MMA', w / 2, 330)
+  })
+  for (let j = 0; j < 4; j++) {
+    const t = (j * pi) / 2
+    const panel = mesh(
+      scene,
+      plane,
+      unlit('white', billboard),
+      12.65 * Math.sin(t),
+      5.88,
+      12.65 * Math.cos(t),
+    )
+    panel.rotation.y = t + pi
+    panel.scale.set(6.1, 3.05, 1)
+  }
   batch(scene, lights)
-  return { walls, crowd: batch(scene, crowd), detail: batch(scene, detail) }
+  return {
+    seats,
+    walls,
+    crowd: batch(scene, crowd, new T.SphereGeometry(0.67, 6, 5)),
+    detail: batch(scene, detail),
+  }
 }
 export function arena(canvas) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(43, 1, 0.035, 60)
-  scene.background = new T.Color('#070c1b')
-  scene.fog = new T.FogExp2('#0a1126', 0.042)
+  scene.background = new T.Color('#070508')
+  scene.fog = new T.FogExp2('#050404', 0.038)
   const environment = new T.Group()
   scene.add(environment, cam)
   const set = venue(environment),
     arenaColor = scene.background
-  let heading = 0,
+  const refBuild = build({
+    height: 181,
+    skin: 1,
+    hair: 0,
+    beard: 3,
+    shorts: 2,
+    gloves: 2,
+    trim: 2,
+    wrap: 2,
+  })
+  const ref = fighter(scene, refBuild, false, true)
+  let orbit = 0,
+    heading = 0,
     arms = null,
     owner = -1
-  const studioLight = new T.DirectionalLight(0xffe1bf, 2)
+  const studioLight = new T.DirectionalLight(0xffe1bf, 2.65)
   studioLight.position.set(-3, 3, 4)
   scene.add(studioLight)
 
@@ -374,8 +499,18 @@ export function arena(canvas) {
     shake = last = 0
     particles = []
     prevScene = ''
+    orbit = 0
   }
-  function draw(s, id, view, dt, sensitivity) {
+  function draw(s, id, view, dt, sensitivity, cfg = {}, clock = 0) {
+    const aerial = ['Fly', 'Wait', 'Class', 'Enter'].includes(view),
+      lineup = ['Tape', 'Win', 'Podium'].includes(view),
+      cinematic =
+        aerial ||
+        lineup ||
+        view === 'Replay' ||
+        view === 'Finish' ||
+        view === 'Break' ||
+        view === 'Count'
     const a = s.people[id],
       t = s.people[a.target],
       menu = ['menu', 'build', 'prep'].includes(view),
@@ -383,7 +518,62 @@ export function arena(canvas) {
       ground = ['top', 'bottom'].includes(a.mode)
     environment.visible = !menu
     scene.background = menu ? null : arenaColor
-    studioLight.visible = menu
+    studioLight.visible = menu || lineup
+    set.crowd.visible = quality > 0 && cfg.crowd !== false
+    set.seats.visible = cfg.crowd !== false
+    set.detail.visible = quality >= 2 && cfg.glow !== false
+    renderer.shadowMap.enabled = main.castShadow =
+      quality >= 2 && cfg.shadows !== false
+    edge.visible = quality >= 2 && cfg.glow !== false
+    main.intensity = menu ? 3.6 : 3.23
+    const winner = s.end?.winner ?? -1
+    const refLift = clamp((clock - 1.2) * 1.3)
+    const rx = (a.x + t.x) / 2,
+      rz = (a.z + t.z) / 2,
+      rot = view === 'Replay' ? clock * 0.43 : orbit
+    ref.root.visible =
+      !menu && !['Tape', 'Podium', 'Wait', 'Class', 'Fly'].includes(view)
+    if (ref.root.visible) {
+      const ceremony = view === 'Win',
+        stopping = view === 'Finish'
+      const x = ceremony
+        ? 0
+        : clamp(rx - Math.sin(rot) * (stopping ? 1.2 : 2.95), -3.56, 3.56)
+      const z = ceremony
+        ? 0
+        : clamp(rz - Math.cos(rot) * (stopping ? 1.2 : 2.95), -3.56, 3.56)
+      ref.update(
+        {
+          ...a,
+          x,
+          z,
+          yaw: ceremony ? 0 : Math.atan2(rx - x, rz - z),
+          mode: 'free',
+          guard: '',
+          b: refBuild,
+          lead: 0,
+          down: 0,
+          ko: false,
+          move: '',
+          lean: 0,
+          bend: stopping ? 1 : 0,
+          loose: 0,
+          ref: true,
+          relax: true,
+          raise: ceremony && winner >= 0 ? refLift : 0,
+          raiseSide: winner ? 1 : -1,
+          emote: 0,
+          gesture: 0,
+          pace: ceremony ? 0 : 0.29,
+          step: s.elapsed * 6,
+          hurt: 0,
+          sway: 0,
+          recoil: 0,
+        },
+        s.elapsed,
+        dt,
+      )
+    }
     if (fp && owner !== id) {
       if (arms) cam.remove(arms.root)
       arms = firstPersonArms(cam, a.b, s.mode === 'bare')
@@ -393,6 +583,13 @@ export function arena(canvas) {
     rigs.forEach((r, i) => {
       const f = s.people[i]
       r.root.visible = menu ? i === 0 : !fp || i !== id
+      if (
+        (aerial && view !== 'Enter') ||
+        (lineup && i > 1) ||
+        (view === 'Podium' && i !== (winner < 0 ? id : winner))
+      )
+        r.root.visible = false
+      if (view === 'menu' && cfg.model === false) r.root.visible = false
       r.face.visible = !fp || i !== id
       if (!menu || i === 0)
         r.update(
@@ -400,17 +597,65 @@ export function arena(canvas) {
             ? {
                 ...f,
                 preview: true,
+                guard:
+                  view === 'prep' && Math.sin(s.elapsed * 2.4) > 0.23
+                    ? 'high'
+                    : '',
                 portrait: view === 'menu' || (view === 'build' && f.appearance),
               }
-            : f,
-          s.elapsed,
+            : lineup
+              ? {
+                  ...f,
+                  down: 0,
+                  ko: false,
+                  x:
+                    view === 'Podium'
+                      ? 0
+                      : (i ? 1 : -1) *
+                        (view === 'Win'
+                          ? 0.97
+                          : -(cam.aspect < 1 ? 0.5 : 0.592 * cam.aspect)),
+                  z: 0,
+                  yaw: view === 'Tape' ? (i ? 0.14 : -0.14) : 0,
+                  pace: 0,
+                  mode: 'free',
+                  move: '',
+                  guard: '',
+                  lean: 0,
+                  bend: 0,
+                  relax: view !== 'Tape',
+                  recoil: 0,
+                  sway: 0,
+                  hurt: 0,
+                  emote: 0,
+                  gesture: view === 'Podium' ? f.gesture : 0,
+                  raise:
+                    i === winner
+                      ? view === 'Podium'
+                        ? 1
+                        : view === 'Win'
+                          ? refLift
+                          : 0
+                      : 0,
+                  raiseSide: view === 'Win' ? (i ? -1 : 1) : undefined,
+                }
+              : {
+                  ...f,
+                  carried: s.people[f.pair]?.lift || 0,
+                  relax: !!s.rest,
+                  rearHold: s.people[f.pair]?.grip === 3,
+                  rivalGrip: s.people[f.pair]?.grip || 0,
+                  yaw: f.yaw + (s.people[f.pair]?.grip === 3 ? pi : 0),
+                },
+          s.elapsed +
+            (cinematic && !['Replay', 'Finish'].includes(view) ? clock : 0),
           dt,
         )
-      r.marker.visible = s.people.length > 2 && !f.ko
+      r.marker.visible = !cinematic && s.people.length > 2 && !f.ko
       r.marker.position.set(f.x, 0.019, f.z)
       r.marker.material = teamColors[f.id === id ? 2 : f.team]
       r.marker.scale.setScalar(f.id === id || a.target === i ? 1.18 : 0.82)
-      r.shadow.position.set(f.x, 0.01, f.z)
+      r.shadow.position.set(r.root.position.x, 0.01, r.root.position.z)
       r.shadow.visible = r.root.visible && view !== 'menu'
     })
     const eye = V(),
@@ -454,6 +699,75 @@ export function arena(canvas) {
         1000 * cam.aspect,
         1000,
       )
+    } else if (aerial) {
+      const yaw =
+          clock * 0.148 +
+          (view === 'Class' ? 0.68 : view === 'Enter' ? -1.1 : 0),
+        r = view === 'Class' ? 9.2 : 12.4
+      eye.set(
+        r * Math.sin(yaw),
+        view === 'Class' ? 6.3 : 11.4,
+        r * Math.cos(yaw),
+      )
+      focus.set(0, 0, 0)
+      fov = cam.aspect < 1 ? 78 : 51
+    } else if (lineup) {
+      eye.set(
+        0,
+        1.28,
+        view === 'Tape'
+          ? 2.94
+          : view === 'Win'
+            ? 4.53 - clamp(clock / 5) * 0.31
+            : 3.73,
+      )
+      focus.set(0, view === 'Win' ? 0.92 : view === 'Tape' ? 1.19 : 1.06, 0)
+      fov =
+        cam.aspect < 1 ? (view === 'Win' ? 79 : view === 'Tape' ? 59 : 43) : 37
+      if (cam.aspect < 1 && view === 'Tape') focus.y = 1.79
+      if (cam.aspect < 1 && view === 'Podium') {
+        eye.x = -0.38
+        focus.x = -0.38
+      }
+    } else if (view === 'Count' || view === 'Break') {
+      const corner = view === 'Break',
+        back = corner ? 4.4 : 1.73
+      eye
+        .set(a.x, corner ? 4.43 : 2.01, a.z)
+        .addScaledVector(dir, -back)
+        .addScaledVector(side, corner ? Math.sin(s.rest * 0.23) * 2.35 : 0.66)
+      focus.copy(center)
+      focus.y = corner ? 0.49 : 0.82
+      fov = corner ? 56 : 64
+    } else if (view === 'Finish') {
+      eye
+        .copy(center)
+        .add(
+          V(
+            2.8 * Math.cos(clock * 0.73),
+            2 + clock * 0.77,
+            2.8 * Math.sin(clock * 0.73),
+          ),
+        )
+      focus.copy(center)
+      focus.y = 0.5
+      fov = 53
+    } else if (view === 'Replay') {
+      const turn =
+        Math.atan2(a.z - t.z, t.x - a.x) +
+        (clock < 3.7 ? -0.83 + clock * 0.23 : 2.4 + clock * 0.14)
+      eye
+        .copy(center)
+        .add(
+          V(
+            Math.sin(turn) * 3.48,
+            ground ? 1.57 : 0.48 + Math.cos(clock) * 0.32,
+            Math.cos(turn) * 3.48,
+          ),
+        )
+      focus.copy(center)
+      focus.y = ground ? 0.51 : 1.08
+      fov = cam.aspect < 1 ? 74 : 44
     } else if (fp) {
       rigs[id].face.getWorldPosition(eye)
       eye.addScaledVector(dir, 0.055)
@@ -490,12 +804,36 @@ export function arena(canvas) {
         team ? 53 : 46,
         107,
       )
-      // A stable broadcast axis lets the fighters cross on screen without a 180° orbit.
+      // Follow the line between fighters, choosing the nearest of its two normals.
+      // Crossing the axis never triggers a sudden reverse shot.
+      if (span > 0.46 && !team && a.mode !== 'clinch' && !ground) {
+        const axis = Math.atan2(a.z - t.z, t.x - a.x)
+        const delta =
+          Math.atan2(
+            Math.sin(2 * (axis - orbit)),
+            Math.cos(2 * (axis - orbit)),
+          ) / 2
+        orbit += clamp(delta * dt * 4.75, -dt * 1.83, dt * 1.83)
+      }
+      const distance = team ? scale : Math.max(ground ? 2.6 : 3.04, span * 0.73)
       eye.copy(center)
-      eye.z += scale
-      eye.y += team ? 3.72 : ground ? 2.25 : 1.02 + Math.max(0, span - 2) * 0.28
+      eye.x += Math.sin(orbit) * distance
+      eye.z += Math.cos(orbit) * distance
+      eye.y += team ? 3.72 : ground ? 1.13 : 0.62 + Math.max(0, span - 2) * 0.22
+      fov = Math.max(
+        cfg.fov || 62,
+        (2 * Math.atan((span + 1.24) / (2 * distance * cam.aspect)) * 180) / pi,
+      )
+      focus.y = ground ? 0.49 : 0.92
     }
-    if (!menu && !fp) {
+    if (
+      !menu &&
+      !fp &&
+      !aerial &&
+      !lineup &&
+      view !== 'Break' &&
+      view !== 'Count'
+    ) {
       focus.y += 0.115
       // Keep sightlines clear of the crowd when fighters reach the fence.
       const radius = Math.hypot(eye.x, eye.z)
@@ -515,6 +853,11 @@ export function arena(canvas) {
     cam.near = fp ? 0.012 : 0.035
     const k =
       prevScene &&
+      (prevScene === view ||
+        (!cinematic &&
+          prevScene !== 'Count' &&
+          prevScene !== 'Tape' &&
+          prevScene !== 'Break')) &&
       prevScene !== 'menu' &&
       prevScene !== 'build' &&
       prevScene !== 'prep' &&
@@ -535,9 +878,9 @@ export function arena(canvas) {
       if (e.id <= last) continue
       last = e.id
       if (!e.force) continue
-      shake = Math.min(0.064, e.force * 0.048)
+      shake = (Math.min(0.083, e.force * 0.068) * (cfg.shake ?? 10)) / 10
       const f = s.people[e.who]
-      for (let i = 0; i < quality * 4; i++)
+      for (let i = 0; i < (cfg.spray === false ? 0 : quality * 4); i++)
         particles.push({
           p: V(f.x, f.mode === 'bottom' ? 0.36 : 1.46, f.z),
           v: V(
@@ -550,10 +893,14 @@ export function arena(canvas) {
     }
     shake *= Math.exp(-dt * 17)
     cam.lookAt(look.x, look.y + Math.sin(s.elapsed * 112) * shake, look.z)
+    if (aerial) cam.rotateZ(0.028 * Math.sin(clock * 0.77))
+    if (cfg.sway && a.hurt && !cinematic && !menu)
+      cam.rotateZ(Math.sin(s.elapsed * 8) * a.hurt * 0.021)
     for (const wall of set.walls)
-      wall.visible = wall.position.dot(cam.position) < 24.7
+      wall.visible =
+        aerial || view === 'Break' || wall.position.dot(cam.position) < 24.7
     particles = particles.filter((o) => (o.life -= dt) > 0).slice(-64)
-    fx.count = particles.length
+    fx.count = menu || lineup ? 0 : particles.length
     particles.forEach((o, i) => {
       o.v.y -= 6 * dt
       o.p.addScaledVector(o.v, dt)
@@ -570,5 +917,13 @@ export function arena(canvas) {
       renderer.render(output, flat)
     }
   }
-  return { configure, reset, draw, resize, heading: () => heading }
+  function project(i) {
+    if (!rigs[i]) return [0.5, 0.35]
+    const p = rigs[i].face.getWorldPosition(V()).project(cam)
+    return [
+      clamp((1 + p.x) * 0.5, 0.14, 0.86),
+      clamp((1 - p.y) * 0.5 - 0.085, 0.16, 0.7),
+    ]
+  }
+  return { configure, reset, draw, resize, project, heading: () => heading }
 }

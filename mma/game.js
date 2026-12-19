@@ -1,4 +1,4 @@
-import { paintBackdrop } from './texture.js?v=2'
+import { paintBackdrop } from './texture.js?v=3'
 paintBackdrop()
 import {
   create,
@@ -13,20 +13,36 @@ import {
   held,
   snapshot,
   clamp,
-} from './fight.js?v=2'
-import { arena } from './arena.js?v=2'
-import { lobby, safeInput, decode } from './net.js?v=2'
+} from './fight.js?v=3'
+import { arena } from './arena.js?v=3'
+import { lobby, safeInput, decode } from './net.js?v=3'
 import {
   titles,
   pages,
   homeMarkup,
   prepMarkup,
   fighterMarkup,
-  controlsMarkup,
   sync,
   roll,
-  anatomy,
-} from './studio.js?v=2'
+} from './studio.js?v=3'
+import { mixer } from './audio.js?v=3'
+import {
+  guide,
+  gamepad,
+  keyMarkup,
+  bind,
+  token,
+  buttons,
+} from './controls.js?v=3'
+import {
+  time,
+  hud,
+  introScene,
+  countdown,
+  replayTitle,
+  win,
+  score,
+} from './broadcast.js?v=3'
 const $ = (id) => document.getElementById(id)
 const ui = $('menu'),
   stage = arena($('arena'))
@@ -60,7 +76,25 @@ const defaults = {
   mode: 'quick',
   xp: 0,
   wins: 0,
-  clock: false,
+  clock: true,
+  master: 10,
+  music: 7,
+  clicks: 8,
+  effects: 10,
+  menuMusic: true,
+  fov: 62,
+  shake: 10,
+  sway: true,
+  first: false,
+  model: true,
+  shadows: true,
+  crowd: true,
+  glow: true,
+  spray: true,
+  calls: true,
+  hints: true,
+  perf: false,
+  binds: {},
   slot: 0,
   slots: [null, null, null],
   log: [],
@@ -118,13 +152,22 @@ function save() {
     saved = false
   }
 }
+if (
+  !cfg.binds ||
+  Array.isArray(cfg.binds) ||
+  Object.keys(cfg.binds).some((k) => !buttons.includes(k)) ||
+  Object.values(cfg.binds).some((v) => !buttons.includes(v)) ||
+  new Set(buttons.map((k) => cfg.binds[k] || k)).size !== buttons.length
+)
+  cfg.binds = {}
+cfg.first = cfg.camera === 2
+const sound = mixer(cfg)
 stage.configure(cfg.quality)
 let s,
   id = 0,
   screen = '',
   view = 'menu',
   resumeTo = '',
-  audio,
   acc = 0,
   elapsed = 0,
   history = [],
@@ -143,35 +186,13 @@ let net = null,
   waitForBuild = false,
   interpolation = null
 const pressed = new Set()
-let key = ''
+
 function clear() {
   pressed.clear()
-  modifiers.clear()
-  key = ''
+  padInput.clear()
   document
     .querySelectorAll('#pad button')
     .forEach((b) => b.classList.remove('active'))
-}
-function tone(hz, length, volume = 0.045) {
-  if (!cfg.audio || !audio) return
-  const o = audio.createOscillator(),
-    g = audio.createGain(),
-    t = audio.currentTime
-  o.frequency.setValueAtTime(hz, t)
-  o.frequency.exponentialRampToValueAtTime(hz * 0.32, t + length)
-  g.gain.setValueAtTime(volume, t)
-  g.gain.exponentialRampToValueAtTime(0.0001, t + length)
-  o.connect(g).connect(audio.destination)
-  o.start(t)
-  o.stop(t + length)
-}
-function enableAudio() {
-  try {
-    if (cfg.audio) {
-      audio ??= new AudioContext()
-      if (audio.state === 'suspended') audio.resume().catch(() => {})
-    }
-  } catch {}
 }
 const btn = (doIt, label, cls = '') =>
   '<button data-do="' + doIt + '" class="' + cls + '">' + label + '</button>'
@@ -231,6 +252,11 @@ function toggle(k, label) {
 }
 function menu(name, content, kind = 'sheet') {
   screen = name
+  overlay()
+  if (!resumeTo)
+    sound.ambient(
+      name === 'prep' ? 'prep' : name === 'connecting' ? 'crowd' : 'menu',
+    )
   $('ring').dataset.scene = kind === 'studio' ? 'studio' : 'home'
   clear()
   ui.hidden = false
@@ -266,6 +292,13 @@ function leave() {
   interpolation = null
 }
 function home() {
+  cur = ''
+  clock = 0
+  menuIndex = 0
+  rematch = null
+  binding = ''
+  stinger?.()
+  stinger = null
   leave()
   wasOnline = false
   draft = matchBuild = null
@@ -274,7 +307,7 @@ function home() {
   demo()
   menu('home', homeMarkup(cfg, ranks[cfg.rank], saved), 'landing')
 }
-function studio(type) {
+function studio(type, name = pick(names)) {
   const b = build(cfg.b)
   draft = {
     type,
@@ -285,7 +318,7 @@ function studio(type) {
     slot: cfg.slot,
     slots: cfg.slots,
     persist: false,
-    name: type === 'online' ? 'Online rival' : pick(names),
+    name: type === 'online' ? 'Online rival' : name,
     clock: type !== 'online' && cfg.clock,
     remaining: 45,
   }
@@ -375,7 +408,7 @@ function learn() {
   menu(
     'learn',
     title('How to play', 'Start here') +
-      '<p>Choose a weight class in Fight Prep. Adjust the six sliders until the indicator is green, or press T for a legal build. Space starts the bout.</p><h3>Win the exchange</h3><p>Move with WASD. In Broadcast, D moves right and A moves left. Jab with left click, then throw a right-click cross. Hold Space to protect your head or add Shift to cover your body. Hold F and click for leg and body kicks.</p><h3>Watch the silhouette</h3><p>White is healthy, yellow is worn, orange is hurt and pink is critical. Switch your lead leg with N. The yellow bar shows stamina. Repeated blocks wear down your arms.</p><h3>Ground game</h3><p>T shoots and V sprawls. From the top, click to strike or repeat G to submit. From below, tap V to escape or T after an escape attempt to reverse.</p>' +
+      '<p>Choose a weight class in Fight Prep. Adjust the six sliders until the indicator is green, or press T for a legal build. Space starts the bout.</p><h3>Win the exchange</h3><p>Move with WASD. In Broadcast, D moves right and A moves left. Jab with left click, then throw a right-click cross. Hold Space to protect your head or add Shift to cover your body. Tap F or V for round kicks. Double tap to go low or hold for a teep.</p><h3>Watch the silhouette</h3><p>Watch for yellow, orange and red as damage builds. Switch your lead leg with Y. The yellow-green bar shows stamina. Repeated blocks wear down your arms.</p><h3>Ground game</h3><p>Shift + G shoots. Time Shift + Space to sprawl. From the top, hold W then press Q or E to strike. Use R to submit. Hold Shift + S to escape from below.</p>' +
       btn('start:spar', 'Practice with CPU', 'primary') +
       back() +
       btn('controls', 'Controls', 'minor'),
@@ -452,35 +485,209 @@ function progression(type) {
       '</div>',
   )
 }
-function settings() {
-  menu(
-    'settings',
-    title('Settings') +
-      select('quality', 'Graphics', [
+const tabs = ['Audio', 'Graphics', 'Camera', 'Interface', 'Controls']
+let tab = 0,
+  category = 'Basics',
+  binding = '',
+  lastView = 0
+const details = {
+  master: 'Adjust all audio together.',
+  music: 'Menu and walkout music.',
+  clicks: 'Clicks and page transitions.',
+  effects: 'Impacts, horn, movement and crowd.',
+  fov: 'Widen or narrow the broadcast camera.',
+  shake: 'Adjust the camera kick on impact.',
+  sway: 'Tilt the view briefly when rocked.',
+  camera:
+    'Broadcast follows both fighters. Press P to enter or leave first person.',
+  clock: 'Use the 45 second weigh-in countdown for CPU fights.',
+  touch: 'Show the classic on-screen buttons.',
+  quality:
+    'Low reduces draw calls and resolution. High and Ultra add real shadows and multisampling.',
+  shadows: 'Available on High and Ultra.',
+  crowd: 'Spectators are hidden on Low.',
+  glow: 'Extra arena lights on High and Ultra.',
+  calls: 'Show clean shots, counters and defensive reads above the action.',
+  hints: 'Show the key reference during the opening exchange.',
+  model: 'Draw your fighter on the home screen.',
+  spray: 'Show impact particles on Medium and above.',
+  perf: 'Display render frame rate.',
+}
+function options(i = tab) {
+  tab = (i + tabs.length) % tabs.length
+  binding = ''
+  const volume = (k, text) => slider(k, text, 0, 10, cfg[k])
+  const content = [
+    '<h4>Volume</h4>' +
+      volume('master', 'Master volume') +
+      volume('music', 'Music volume') +
+      volume('effects', 'Sound effects') +
+      volume('clicks', 'Menu sounds') +
+      '<h4>Music</h4>' +
+      toggle('menuMusic', 'Menu music') +
+      toggle('audio', 'Enable audio'),
+    '<h4>Performance</h4>' +
+      select('quality', 'Graphics quality', [
         'Low · laptop',
         'Medium',
         'High',
         'Ultra',
       ]) +
+      toggle('shadows', 'Shadows') +
+      toggle('crowd', 'Crowd') +
+      toggle('model', 'Menu fighter') +
+      '<h4>Look</h4>' +
+      toggle('glow', 'Glow') +
+      toggle('spray', 'Impact effects'),
+    '<h4>Fight camera</h4>' +
+      slider('fov', 'Field of view', 48, 87, cfg.fov) +
+      volume('shake', 'Camera shake') +
+      toggle('sway', 'Rocked sway') +
+      toggle('first', 'First person') +
       select('camera', 'Camera', views) +
-      slider('sensitivity', 'Camera response', 40, 160, cfg.sensitivity) +
-      select('level', 'Quick match CPU', levels) +
-      toggle('clock', '45-second CPU prep timer') +
-      toggle('audio', 'Fight sounds') +
+      slider('sensitivity', 'Camera response', 40, 160, cfg.sensitivity),
+    '<h4>Fight HUD</h4>' +
+      toggle('calls', 'Hit callouts') +
+      toggle('hints', 'Control hints') +
       toggle('hud', 'Fight HUD') +
-      toggle('touch', 'Touch controls') +
-      '<p>Low uses reduced resolution and simpler arena lighting. High and Ultra add real shadows and multisampling where available.</p>' +
-      back(resumeTo || 'home', '← Done'),
+      '<h4>Screen</h4>' +
+      toggle('perf', 'Performance stats') +
+      '<h4>Match</h4>' +
+      toggle('clock', '45-second CPU prep timer') +
+      select('level', 'Quick match CPU', levels),
+    '<h4>Layout</h4>' +
+      btn('resetkeys', 'Reset keys') +
+      toggle('hints', 'Controls guide') +
+      toggle('touch', 'Touch buttons · Classic') +
+      '<h4>Moves</h4>' +
+      Object.keys(guide)
+        .map((c) => btn('group:' + c, c, c === category ? 'current' : ''))
+        .join(''),
+  ][tab]
+  menu(
+    tab === 4 ? 'controls' : 'settings',
+    `<nav><kbd>Q</kbd>${tabs.map((name, j) => btn('tab:' + j, name, j === tab ? 'current' : '')).join('')}<kbd>E</kbd></nav>
+ <div class="optiongrid"><div class="settingList"><h3>${tabs[tab]} ${!tab ? 'settings' : ''}</h3>${content}</div><aside id="descriptor"></aside></div>
+ <footer>${back(resumeTo || 'home', '<kbd>Backspace</kbd> Back')} <kbd>Q / E</kbd> Tab &nbsp; <kbd>A / D</kbd> Change &nbsp; <kbd>R</kbd> Reset</footer>`,
+    'options',
   )
+  if (tab === 4) explain()
+  else describe(ui.querySelector('.setting'))
+}
+function settings() {
+  options(0)
 }
 function controlsPanel() {
-  menu(
-    'controls',
-    title('Controls', 'Keyboard / Mouse') +
-      controlsMarkup() +
-      back(resumeTo || 'home'),
+  options(4)
+}
+function describe(el) {
+  const k = el?.querySelector('[data-k]')?.dataset.k
+  if (!k) return
+  $('descriptor').innerHTML =
+    '<h2>' +
+    el.firstChild.textContent +
+    '</h2><p>' +
+    (details[k] || 'Changes apply immediately and save on this device.') +
+    '</p>'
+}
+function explain() {
+  const output = $('descriptor')
+  output.innerHTML = `<h2>${category}</h2><small id="rebind">${category === 'Browser' ? 'Browser additions' : 'Click a key to change it'}</small>${guide[
+    category
+  ]
+    .map((row) => {
+      const [k, v] = row.split('|')
+      return (
+        '<div class="moveRow"><b>' +
+        k +
+        '</b><span>' +
+        keyMarkup(cfg, v) +
+        '</span></div>'
+      )
+    })
+    .join('')}`
+  ui.querySelectorAll('[data-do^="group:"]').forEach((b) =>
+    b.classList.toggle('current', b.textContent === category),
   )
 }
+function listen(code) {
+  if (!binding) return false
+  if (code === 'escape' || code === 'backspace') binding = ''
+  else if (bind(cfg, binding, code)) {
+    save()
+    binding = ''
+    $('guide').replaceChildren()
+  } else {
+    $('rebind').textContent =
+      'Choose one of the listed combat keys or mouse buttons'
+    return true
+  }
+  explain()
+  return true
+}
+function optionKeys(k) {
+  if (k === 'q' || k === 'e') {
+    options(tab + (k === 'q' ? -1 : 1))
+    return true
+  }
+  const rows = [
+    ...ui.querySelectorAll(
+      '.settingList input,.settingList select,.settingList button',
+    ),
+  ]
+  const active = rows.includes(document.activeElement)
+    ? document.activeElement
+    : rows[0]
+  if (['arrowdown', 'arrowup'].includes(k)) {
+    const j =
+      (rows.indexOf(active) + (k === 'arrowdown' ? 1 : -1) + rows.length) %
+      rows.length
+    rows[j].focus()
+    return true
+  }
+  if (!['a', 'd', 'r'].includes(k)) return false
+  if (active.tagName === 'BUTTON') {
+    if (k === 'r') $('menu').querySelector('[data-do="resetkeys"]')?.click()
+    else active.click()
+    return true
+  }
+  const key = active.dataset.k
+  active.focus()
+  if (active.type === 'checkbox')
+    active.checked = k === 'r' ? defaults[key] : !active.checked
+  else if (k === 'r') active.value = defaults[key]
+  else if (active.tagName === 'SELECT')
+    active.selectedIndex =
+      (active.selectedIndex + (k === 'd' ? 1 : -1) + active.length) %
+      active.length
+  else if (k === 'd') active.stepUp()
+  else active.stepDown()
+  active.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
+}
+function highlight(e) {
+  const b = e.target.closest('button,.setting')
+  if (!b || b.contains(e.relatedTarget)) return
+  sound.play('tick', 0.52)
+  const action = b.dataset.do || ''
+  if (
+    tab === 4 &&
+    screen === 'controls' &&
+    action.startsWith('group:') &&
+    !binding
+  ) {
+    category = action.split(':')[1]
+    explain()
+  } else if (screen === 'settings' && b.matches('.setting')) describe(b)
+  else if (screen === 'home' && b.matches('.modes button:not(.customize)')) {
+    ui.querySelector('.feature')?.classList.remove('feature')
+    b.classList.add('feature')
+    menuIndex = [...ui.querySelectorAll('.modes button')].indexOf(b)
+  }
+}
+ui.addEventListener('pointerover', highlight)
+ui.addEventListener('focusin', highlight)
+
 function pause() {
   if (screen !== 'fight') return
   if (net) {
@@ -501,6 +708,14 @@ function pause() {
   )
 }
 function resume() {
+  overlay()
+  cur = ''
+  lastNumber = 0
+  forceGuide = false
+  sound.ambient('crowd')
+  $('guide').replaceChildren()
+  $('calls').replaceChildren()
+  $('callout').textContent = ''
   screen = 'fight'
   $('ring').dataset.scene = 'fight'
   resumeTo = ''
@@ -515,6 +730,7 @@ function resume() {
   hudTime = 0
   $('view').textContent = view
   acc = 0
+  fightPhase()
 }
 function difficulty(type) {
   return type === 'rank'
@@ -532,8 +748,11 @@ function start(type, other = null) {
     type,
     player,
     type === 'career' ? cfg.career[player.division] : difficulty(type),
-    other,
+    other || rematch,
   )
+  if (rematch) s.people[1].name = playerName
+  rematch = null
+  if (!wasOnline) s.people[0].name = titles[player.title]
   if (playerName && !wasOnline) {
     const same = s.people.find((p) => p.name === playerName)
     if (same) same.name = s.people[1].name
@@ -542,16 +761,31 @@ function start(type, other = null) {
   if (type !== 'rank' && type !== 'career' && !wasOnline && cfg.rival)
     s.people[1].b.style = cfg.rival - 1
   if (wasOnline && !host) guestTemplate = s
+  s.intro = type === 'spar' ? 0 : 5
+  if (s.intro) for (const f of s.people) f.x = f.team ? 3.58 : -3.58
+  lastStep = 0
+  activeCard = 0
+  forceGuide = false
+  cur = ''
+  clock = 0
+  $('left').replaceChildren()
+  $('right').replaceChildren()
+  $('timer').replaceChildren()
   history = []
   eventID = 0
   netTime = 0
   remote = {}
   stage.reset(s)
-  resume()
-  flash('Fight · ' + modes[type][0], 1.1)
-  tone(940, 0.45)
+  if (wasOnline || type === 'spar') resume()
+  else
+    sequence(
+      [
+        ['Enter', 4.8],
+        ['Tape', 4],
+      ],
+      resume,
+    )
 }
-
 function flash(msg, time = 0.77) {
   const box = $('callout')
   box.textContent = msg
@@ -569,6 +803,7 @@ function flash(msg, time = 0.77) {
 }
 function online() {
   leave()
+  demo()
   menu(
     'online',
     title('Online sparring', '1 vs 1 / WebRTC') +
@@ -601,6 +836,10 @@ function connect(type) {
       '<p id="status">Connecting to PeerJS…</p><div id="invite"></div>' +
       back('online', 'Cancel'),
   )
+  view = 'Wait'
+  clock = 0
+  $('ring').dataset.scene = 'fight'
+  ui.classList.add('searching')
   net = lobby(type, code, {
     wait() {
       $('status').textContent =
@@ -645,7 +884,9 @@ function connect(type) {
       if (screen !== 'fight') return
       if (host) {
         const input = safeInput(data)
-        remote = { ...input, key: input.key || remote.key }
+        remote = input.key
+          ? input
+          : { ...remote, keys: input.keys, yaw: input.yaw }
       } else {
         const fresh = decode(data, guestTemplate)
         if (!fresh) return
@@ -660,6 +901,7 @@ function connect(type) {
       if (screen === 'fight') disconnectToCPU()
       else {
         leave()
+        demo()
         menu(
           'failed',
           title('No connection') +
@@ -703,9 +945,9 @@ function result() {
   })
   cfg.log.length = Math.min(cfg.log.length, 50)
   save()
-  let summary = ''
+  gain = 0
   if (!wasOnline && mode !== 'spar') {
-    const gain = won ? 35 : draw ? 15 : 8
+    gain = won ? 60 : draw ? 20 : 10
     cfg.xp += gain
     if (won) cfg.wins++
     if (mode === 'rank')
@@ -713,114 +955,336 @@ function result() {
     if (mode === 'career' && won)
       cfg.career[a.b.division] = Math.min(3, cfg.career[a.b.division] + 1)
     save()
-    summary =
-      'Level ' +
-      (1 + Math.floor(cfg.xp / 100)) +
-      ' · ' +
-      ranks[cfg.rank] +
-      (mode === 'career'
-        ? ' · ' + cfg.career[a.b.division] + '/3 title wins'
-        : '')
   }
-  tone(won ? 880 : 240, 0.6)
-  menu(
-    'results',
-    title(draw ? 'Draw' : won ? 'Victory' : 'Defeat', reason) +
-      '<p>' +
-      a.hits +
-      ' strikes landed · ' +
-      a.shots +
-      ' takedowns · ' +
-      a.drops +
-      ' knockdowns</p><p>' +
-      summary +
-      '</p><div class="stack">' +
-      (wasOnline
-        ? btn('online', 'Find another fight', 'primary')
-        : btn('start:' + mode, 'Fight again', 'primary')) +
-      (history.length > 3 ? btn('replay', 'Watch final exchange') : '') +
-      btn('home', 'Main menu') +
-      '</div>',
+  history.push(snapshot(s))
+  finish()
+}
+const show = $('show')
+let sceneList = [],
+  cur = '',
+  clock = 0,
+  duration = 0,
+  done,
+  stinger,
+  activeCard = 0,
+  gain = 0,
+  manualReplay = false
+let forceGuide = false,
+  lastStep = 0,
+  lastNumber = 0,
+  rematch = null
+function overlay(html = '', kind = '') {
+  show.className = kind
+  show.innerHTML = html
+  show.hidden = !html
+}
+const skipButton = (text = 'Skip') =>
+  '<button class="skip" data-do="skip"><kbd>Space</kbd> ' + text + '</button>'
+function begin(type) {
+  if (type === 'spar') {
+    studio(type)
+    return
+  }
+  if (screen !== 'home') {
+    demo()
+    menu('home', homeMarkup(cfg, ranks[cfg.rank], saved), 'landing')
+  }
+  playerName = pick(names)
+  s = create(type, build(cfg.b))
+  s.people[0].x = 0
+  s.people[0].yaw = -0.19
+  s.people[0].name = titles[cfg.b.title]
+  s.people[1].name = playerName
+  stage.reset(s)
+  sequence(
+    [
+      ['Found', 2.67],
+      ['Fly', 1.12],
+      ['Wait', 2.75],
+      ['Class', 4],
+    ],
+    () => studio(type, playerName),
   )
 }
-function updateHUD() {
-  const a = s.people[id],
-    t = s.people[a.target]
-  for (const [slot, f] of [
-    ['left', a],
-    ['right', t],
-  ]) {
-    const box = $(slot)
-    if (!box.children.length)
-      box.innerHTML =
-        anatomy +
-        '<div class="row"><strong></strong><small></small></div><div class="bar"><i></i></div><div class="bar"><i style="background:#ffdf39"></i></div><div></div>'
-    const [body, name, hp, st, info] = box.children
-    name.firstChild.textContent = f.id === id ? 'You' : f.name
-    name.lastChild.textContent =
-      (f.id === id ? titles[f.b.title] : styles[f.b.style]) +
-      ' · ' +
-      f.b.lbs +
-      ' lb'
-    hp.firstChild.style.transform =
-      'scaleX(' + Math.min(f.head, f.body) / 100 + ')'
-    st.firstChild.style.transform = 'scaleX(' + f.stamina / 100 + ')'
-    const health = [f.head, f.body, ...f.arms, ...f.legs]
-    for (let i = 0; i < 6; i++) {
-      const n = health[i]
-      body.children[i].style.fill =
-        n > 75 ? '#f1faf9' : n > 50 ? '#ffdf37' : n > 25 ? '#ff8e42' : '#ff164f'
-    }
-    body.setAttribute(
-      'aria-label',
-      ['Head', 'Body', 'Left arm', 'Right arm', 'Left leg', 'Right leg']
-        .map((k, i) => k + ' ' + Math.round(health[i]))
-        .join(', '),
-    )
-    info.textContent = f.ko
-      ? 'Out'
-      : f.down
-        ? 'Recovering'
-        : f.danger
-          ? 'Tap risk ' + Math.round(f.danger) + '%'
-          : (f.lead ? 'Southpaw' : 'Orthodox') +
-            ' · STA ' +
-            Math.round(f.stamina)
-  }
-  const secs = Math.ceil(s.time)
-  $('timer').textContent =
-    Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')
-  const messages = {
-    clinch:
-      'Click Hook / Knee · ' +
-      (a.grip === 2 ? 'T Slam' : a.grip ? 'G Body lock' : 'G Underhook') +
-      ' · V Shove',
-    bottom: 'V Escape · T Reverse · Space Guard',
-    top: 'Click Strike · G Submit · V Rise',
-    catch: 'T Sweep',
-    caught: 'V Escape',
-  }
-  const touch = {
-    clinch: 'J Hook · K Knee · G Grip · B Slam · V Shove',
-    top: 'J Strike · G Submit · V Rise',
-    bottom: 'V Escape · B Reverse',
-    catch: 'B Sweep',
-    caught: 'V Escape',
-  }
-  $('hints').textContent = a.ko
-    ? 'Teammates still fighting'
-    : a.down
-      ? 'Recovering…'
-      : cfg.touch
-        ? touch[a.mode] || 'J Jab · K Cross · G Clinch · B Shoot · V Sprawl'
-        : messages[a.mode] ||
-          (a.legs[a.lead] < 42
-            ? 'N Switch stance · Lead leg injured'
-            : 'WASD Move · Click Punch · F / R + Click Kick · Space Block' +
-              (s.mode === 'stand' ? '' : ' · G Clinch · T Shoot'))
+function sequence(list, callback) {
+  sceneList = list
+  done = callback
+  screen = 'sequence'
+  clear()
+  $('hud').hidden = $('pad').hidden = $('tools').hidden = true
+  nextScene()
 }
+function nextScene(skip = false) {
+  stinger?.()
+  stinger = null
+  lastNumber = 0
+  clock = 0
+  if (skip || !sceneList.length) {
+    overlay()
+    cur = ''
+    const callback = done
+    done = null
+    callback?.()
+    return
+  }
+  ;[cur, duration] = sceneList.shift()
+  view = cur === 'Found' ? 'menu' : cur
+  if (cur !== 'Found') {
+    ui.hidden = true
+    $('ring').dataset.scene = 'fight'
+  }
+  if (cur === 'Enter') {
+    $('hud').hidden = !cfg.hud
+    updateHUD()
+  } else $('hud').hidden = true
+  sound.ambient(['Enter', 'Wait', 'Class'].includes(cur) ? 'crowd' : '')
+  if (cur === 'Found') stinger = sound.play('found')
+  if (cur === 'Fly') stinger = sound.play('swoop')
+  if (cur === 'Wait') stinger = sound.play('walk')
+  if (cur === 'Tape') stinger = sound.play('tape')
+  overlay(introScene(cur, s) + skipButton(), 'scene ' + cur)
+  sceneTick(0)
+}
+function sceneTick(dt) {
+  clock += dt
+  const t = show.querySelector('time')
+  if (t) t.textContent = Math.ceil(Math.max(0, duration - clock))
+  if (clock >= duration) nextScene()
+}
+function skip() {
+  if (screen === 'sequence') nextScene(true)
+  else if (screen === 'fight' && s.intro && !net) {
+    s.intro = 0
+    fightPhase()
+  } else if (screen === 'finish') startReplay(false)
+  else if (screen === 'replay') endReplay()
+  else if (screen === 'victory') scoreboard()
+}
+function fightPhase() {
+  if (s.intro) {
+    if (cur !== 'Count') {
+      cur = 'Count'
+      overlay(countdown(s, cfg) + (net ? '' : skipButton()), 'scene Count')
+      $('pad').hidden = true
+      $('tools').hidden = true
+    }
+    const count = Math.ceil(s.intro)
+    if (count !== lastNumber) {
+      show.querySelector('time').textContent = count
+      sound.play('beep')
+      lastNumber = count
+    }
+  } else if (s.rest) {
+    if (cur !== 'Break') {
+      cur = 'Break'
+      clear()
+      sound.play('horn')
+      overlay()
+      $('pad').hidden = true
+    }
+  } else if (cur) {
+    if (cur === 'Count' || cur === 'Break') {
+      sound.play('bell', cur === 'Break' ? 0.52 : 1)
+    }
+    cur = ''
+    overlay()
+    $('tools').hidden = false
+    $('pad').hidden = !cfg.touch
+    lastNumber = 0
+  }
+}
+function updateHUD() {
+  hud(s, id, cfg, padInput.choice(), forceGuide)
+}
+function announce(e) {
+  if (!cfg.calls || !e.msg || e.msg.startsWith('Round ')) return
+  const target = $('calls'),
+    box = document.createElement('b')
+  const [x, y] = stage.project(e.who)
+  box.textContent = e.msg
+  box.style.left = x * 100 + '%'
+  box.style.top = y * 100 + '%'
+  box.style.color = /Rocked|Stunned|Hurt|Knock/.test(e.msg)
+    ? '#ff8e32'
+    : /Counter|Sweep/.test(e.msg)
+      ? '#ffe12c'
+      : '#fff'
+  if (target.childElementCount >= 2) target.firstChild.remove()
+  if (target.children.length) target.firstChild.style.marginTop = '-1.4em'
+  target.append(box)
+  setTimeout(() => box.remove(), 790)
+}
+// Preserve the final score while the winner draws back and the defeated rig falls.
+function settle(state, dt) {
+  return {
+    ...state,
+    elapsed: state.elapsed + dt,
+    people: state.people.map((a) => {
+      const recoil = a.recoil * Math.exp(-dt * 6),
+        sway = a.sway * Math.exp(-dt * 6)
+      return {
+        ...a,
+        recoil,
+        sway,
+        pace: 0,
+        guard: '',
+        phase: a.phase + dt * 0.93,
+        move: dt > 0.37 ? '' : a.move,
+        x: a.x + Math.sin(a.yaw) * (a.ko ? -0.13 : -0.33) * clamp(dt * 1.5),
+        z: a.z + Math.cos(a.yaw) * (a.ko ? -0.13 : -0.33) * clamp(dt * 1.5),
+      }
+    }),
+  }
+}
+function finish() {
+  clock = 0
+  cur = ''
+  screen = 'finish'
+  view = 'Finish'
+  $('tools').hidden = $('pad').hidden = true
+  clear()
+  updateHUD()
+  overlay(skipButton(), 'finish')
+  if (s.end.reason.includes('decision')) sound.play('horn')
+  sound.play('roar')
+}
+function startReplay(manual = true) {
+  manualReplay = manual
+  if (history.length < 3) {
+    endReplay()
+    return
+  }
+  screen = 'replay'
+  clock = 0
+  $('ring').dataset.scene = 'fight'
+  ui.hidden = true
+  $('hud').hidden = $('tools').hidden = true
+  view = 'Replay'
+  playhead = Math.max(history[0].elapsed, postFight.elapsed - 3.38)
+  s = history.find((f) => f.elapsed >= playhead) || history[0]
+  stage.reset(s)
+  eventID = s.events.at(-1)?.id || 0
+  overlay(replayTitle(postFight) + skipButton('Skip replay'), 'scene replays')
+  sound.play('swoop')
+}
+function replayFrame(dt) {
+  clock += dt
+  playhead += dt * (postFight.elapsed - playhead < 0.9 ? 0.35 : 0.57)
+  const i = history.findIndex((f) => f.elapsed >= playhead)
+  if (i < 0) {
+    const tail = (playhead - postFight.elapsed) / 0.35
+    s = settle(postFight, tail)
+    for (const e of s.events)
+      if (e.id > eventID) {
+        eventID = e.id
+        sound.impact(e)
+      }
+    if (tail > 2.42) endReplay()
+    return
+  }
+  const f = history[i],
+    prev = history[Math.max(0, i - 1)]
+  const u = clamp(
+    (playhead - prev.elapsed) / Math.max(0.001, f.elapsed - prev.elapsed),
+  )
+  s = {
+    ...f,
+    people: f.people.map((p, j) => {
+      const a = prev.people[j],
+        q = { ...p }
+      for (const k of [
+        'x',
+        'z',
+        'yaw',
+        'step',
+        'bend',
+        'lean',
+        'recoil',
+        'sway',
+        'impact',
+        'posture',
+        'lift',
+      ])
+        q[k] = a[k] + (p[k] - a[k]) * u
+      if (p.move === a.move) q.phase = a.phase + (p.phase - a.phase) * u
+      return q
+    }),
+  }
+  show.querySelector('time').textContent = time(s.time)
+  for (const e of s.events)
+    if (e.id > eventID) {
+      eventID = e.id
+      sound.impact(e)
+    }
+}
+function endReplay() {
+  s = postFight
+  stage.reset(s)
+  clock = 0
+  if (manualReplay) {
+    scoreboard()
+    return
+  }
+  screen = 'victory'
+  view = 'Win'
+  sound.play('swoop')
+  sound.play('applause')
+  overlay(win(s) + skipButton(), 'scene ceremony')
+}
+function scoreboard() {
+  s = postFight
+  screen = 'results'
+  clock = 0
+  view = 'Podium'
+  $('hud').hidden = $('tools').hidden = $('pad').hidden = true
+  overlay(
+    score(s, cfg, id, activeCard, wasOnline, gain, history.length > 3),
+    'scoreboard',
+  )
+}
+function card(n) {
+  activeCard = (n + s.round + 1) % (s.round + 1)
+  scoreboard()
+}
+function emote(i) {
+  const a = s.people[id]
+  a.gesture = i
+  a.emote = 1.2
+  if (screen === 'home') overlay()
+}
+function wheel() {
+  if (!show.hidden) {
+    overlay()
+    return
+  }
+  overlay(
+    '<div class="wheel">Emote' +
+      ['Arms up', 'Respect', 'Showboat', 'Salute', 'Ready', 'Come on']
+        .map((v, i) => btn('celebrate:' + i, '<kbd>' + (i + 1) + '</kbd> ' + v))
+        .join('') +
+      '</div>',
+    'emotes',
+  )
+}
+function nextFight(same) {
+  if (wasOnline) {
+    demo()
+    online()
+    return
+  }
+  const mode = postFight.mode
+  if (same) {
+    rematch = postFight.people[1].b
+    start(mode)
+  } else {
+    home()
+    begin(mode)
+  }
+}
+
 function camera() {
   cfg.camera = (cfg.camera + 1) % views.length
+  cfg.first = cfg.camera === 2
   view = views[cfg.camera]
   $('view').textContent = view
   save()
@@ -868,29 +1332,14 @@ $('pad').innerHTML = pad
       '</div>',
   )
   .join('')
-const modifiers = new Set()
-const mapping = {
-  q: 'u',
-  e: 'i',
-  h: 'r',
-  y: 'f',
-  z: 'q',
-  x: 'e',
-  t: 'b',
-  n: 'x',
-  b: 'emote',
-  1: 'h',
-  2: 'l',
-  3: 'y',
-  4: 't',
-}
+const padInput = gamepad(cfg)
 function input(k) {
   if (held.includes(k)) pressed.add(k)
-  if (Object.hasOwn(controls, k) || k === 'tab' || k === 'emote' || k === 'v')
-    key = k
+  if (Object.hasOwn(controls, k) || k === 'tab' || k === 'v') padInput.send(k)
 }
 function localInput() {
-  return { keys: [...pressed], key, yaw: stage.heading() }
+  const a = s.people[id]
+  return padInput.sample(a, s.people[a.target], stage.heading(), pressed)
 }
 $('pad').addEventListener('pointerdown', (e) => {
   const k = e.target.dataset.key
@@ -905,30 +1354,146 @@ $('pad').addEventListener('lostpointercapture', (e) => {
   e.target.classList.remove('active')
 })
 $('ring').addEventListener('contextmenu', (e) => {
-  if (screen === 'fight') e.preventDefault()
+  if (screen === 'fight' || screen === 'controls') e.preventDefault()
 })
-$('ring').addEventListener('pointerdown', (e) => {
-  if (
-    screen !== 'fight' ||
-    e.pointerType === 'touch' ||
-    e.target.closest('button') ||
-    e.button > 2
-  )
+const mouse = ['lmb', 'mmb', 'rmb']
+function fightKey(code) {
+  const k = cfg.binds[code] || code
+  if (code === 'escape') {
+    pause()
     return
+  }
+  if (k === 'p') {
+    if (cfg.camera === 2) cfg.camera = lastView === 2 ? 0 : lastView
+    else {
+      lastView = cfg.camera
+      cfg.camera = 2
+    }
+    cfg.first = cfg.camera === 2
+    view = views[cfg.camera]
+    $('view').textContent = view
+    save()
+    return
+  }
+  if (k === 'h') {
+    if (net) {
+      forceGuide = !forceGuide
+      if (forceGuide)
+        overlay(
+          '<div class="cheat">' +
+            Object.entries(guide)
+              .map(
+                ([cat, list]) =>
+                  '<section><em>' +
+                  cat +
+                  '</em>' +
+                  list
+                    .map((row) => '<div>' + row.replace('|', ' · ') + '</div>')
+                    .join('') +
+                  '</section>',
+              )
+              .join('') +
+            '</div>',
+          'quickGuide',
+        )
+      else overlay()
+      return
+    }
+    resumeTo = 'resume'
+    controlsPanel()
+    return
+  }
+  if (s.intro || s.rest) {
+    if (code === 'space' && s.intro) skip()
+    return
+  }
+  if (k === 'j' && s.people[id].mode === 'free')
+    flash(
+      'Signature · ' +
+        ['High kick', 'Uppercut', 'Overhand'][
+          ['Overhand', 'High kick', 'Uppercut'].indexOf(padInput.choice())
+        ],
+    )
+  padInput.press(code, s.people[id], s.people.length > 2)
+}
+$('ring').addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' || e.button > 2) return
+  if (binding) {
+    e.preventDefault()
+    listen(mouse[e.button])
+    return
+  }
+  if (screen !== 'fight' || e.target.closest('button')) return
   e.preventDefault()
-  const basic = s.people[id].mode !== 'free'
-  const pair = basic
-    ? 'jk'
-    : modifiers.has('f')
-      ? 'hl'
-      : modifiers.has('r')
-        ? 'yt'
-        : e.shiftKey
-          ? 'ui'
-          : 'jk'
-  input(e.button === 1 ? 'o' : pair[e.button === 2 ? 1 : 0])
+  fightKey(mouse[e.button])
 })
+window.addEventListener('pointerup', (e) => {
+  if (screen === 'fight' && mouse[e.button])
+    padInput.up(mouse[e.button], s.people[id], s.people.length > 2)
+})
+$('ring').addEventListener(
+  'wheel',
+  (e) => {
+    if (screen === 'fight') {
+      e.preventDefault()
+      padInput.send('tab')
+    }
+  },
+  { passive: false },
+)
+
 function pageKey(e, k) {
+  if (
+    ['sequence', 'finish', 'victory', 'replay'].includes(screen) &&
+    [' ', 'escape', 'enter'].includes(k)
+  ) {
+    e.preventDefault()
+    skip()
+    return
+  }
+  if (screen === 'results') {
+    if (k === 'q' || k === 'e') card(activeCard + (k === 'q' ? -1 : 1))
+    else if (k === 'r' && !wasOnline) nextFight(true)
+    else if (k === 'f') nextFight(false)
+    else if (k === 'enter' || k === 'escape') home()
+    else if (['1', '2', '3'].includes(k) && s.end.winner === id) emote(+k - 1)
+    else return
+    e.preventDefault()
+    return
+  }
+  if (screen === 'controls' || screen === 'settings') {
+    if (k === 'backspace' || k === 'escape') {
+      e.preventDefault()
+      if (resumeTo === 'resume') resume()
+      else if (resumeTo) {
+        screen = 'fight'
+        pause()
+      } else home()
+      return
+    }
+    if (
+      k ===
+        (Object.keys(cfg.binds).find((code) => cfg.binds[code] === 'h') ||
+          'h') &&
+      resumeTo === 'resume'
+    ) {
+      resume()
+      return
+    }
+    if (optionKeys(k)) {
+      e.preventDefault()
+      return
+    }
+  }
+  if (k === 'backspace' && !e.target.closest('input')) k = 'escape'
+  if (screen === 'home' && !show.hidden && ['escape', 'b'].includes(k)) {
+    overlay()
+    return
+  }
+  if (screen === 'home' && /^[1-6]$/.test(k)) {
+    emote(+k - 1)
+    return
+  }
   if (
     e.target.closest('input:not([type=range]),select,textarea') &&
     k !== 'escape' &&
@@ -969,7 +1534,7 @@ function pageKey(e, k) {
     } else if (k === 'enter' && !e.target.closest('button,a')) {
       e.preventDefault()
       rows[menuIndex].click()
-    } else if (k === 'b') s.people[0].emote = 1.2
+    } else if (k === 'b') wheel()
   } else if (screen === 'prep') {
     if (!['a', 'd', 'r', 't', ' '].includes(k)) return
     e.preventDefault()
@@ -988,25 +1553,32 @@ function pageKey(e, k) {
   }
 }
 window.addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase()
-  if (e.ctrlKey || e.metaKey || e.altKey) return
-  if (screen !== 'fight') {
-    if (!e.repeat || k === 'a' || k === 'd') pageKey(e, k)
+  const k = e.key.toLowerCase(),
+    code = token(k)
+  if (binding) {
+    e.preventDefault()
+    if (!e.repeat) listen(code)
     return
   }
-  if (['tab', ' ', 'escape', 'shift'].includes(k)) e.preventDefault()
-  if (e.repeat) return
-  if (k === 'escape') pause()
-  else if (k === 'c') camera()
-  else if (k === 'f' || k === 'r') modifiers.add(k)
-  else if (!['u', 'i', 'l'].includes(k)) input(mapping[k] || k)
+  if (e.metaKey || e.altKey) return
+  if (screen !== 'fight') {
+    if (
+      e.ctrlKey ||
+      (e.repeat && !['a', 'd', 'arrowup', 'arrowdown'].includes(k))
+    )
+      return
+    pageKey(e, k)
+    return
+  }
+  if (e.ctrlKey && !['f', 'v', 'control'].includes(code)) return
+  if (buttons.includes(code) || ['escape', 'tab'].includes(k))
+    e.preventDefault()
+  if (!e.repeat) fightKey(code)
 })
 window.addEventListener('keyup', (e) => {
-  const k = e.key.toLowerCase()
-  if (k === 'r' || k === 'f') modifiers.delete(k)
-  else pressed.delete(mapping[k] || k)
+  if (screen === 'fight')
+    padInput.up(token(e.key), s.people[id], s.people.length > 2)
 })
-
 window.addEventListener('blur', () => {
   clear()
   if (screen === 'fight' && !net) pause()
@@ -1015,6 +1587,7 @@ window.addEventListener('resize', () => stage.resize())
 document.addEventListener('fullscreenchange', () => stage.resize())
 document.addEventListener('input', (e) => {
   if (draft && ['fighter', 'prep'].includes(screen)) {
+    sound.play('tick', 0.44)
     const el = e.target
     if (el.dataset.part) draft.b[el.dataset.part] = Number(el.value)
     else if (el.id === 'slot') draft.slot = Number(el.value)
@@ -1030,28 +1603,47 @@ document.addEventListener('input', (e) => {
     e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value)
   if (e.target.type === 'range') e.target.previousElementSibling.value = value
   cfg[k] = value
+  if (k === 'first') cfg.camera = value ? 2 : 0
+  if (k === 'camera') cfg.first = value === 2
+  if (k === 'camera' || k === 'first') {
+    ui.querySelector('[data-k=camera]').value = cfg.camera
+    ui.querySelector('[data-k=first]').checked = cfg.first
+  }
   if (k === 'quality') stage.configure(value)
+  sound.update()
   save()
 })
-function endReplay() {
-  s = postFight
-  view = views[cfg.camera]
-  stage.reset(s)
-  screen = 'results'
-  ui.hidden = false
-  $('tools').hidden = true
-  $('view').hidden = false
-}
 document.addEventListener('click', (e) => {
+  const keyBox = e.target.closest('[data-bind]')
+  if (keyBox) {
+    binding = keyBox.dataset.bind
+    $('rebind').textContent = 'Press a key or mouse button · Esc cancels'
+    return
+  }
   const target = e.target.closest('[data-do]')
   if (!target) return
-  enableAudio()
+  sound.play('tick')
   const [act, value] = target.dataset.do.split(':')
-  if (act === 'home') {
+  if (act === 'tab') options(+value)
+  else if (act === 'group') {
+    category = value
+    explain()
+  } else if (act === 'resetkeys') {
+    cfg.binds = {}
+    save()
+    explain()
+  } else if (act === 'skip') skip()
+  else if (act === 'again') nextFight(true)
+  else if (act === 'next') nextFight(false)
+  else if (act === 'celebrate') emote(+value)
+  else if (act === 'card') card(+value)
+  else if (act === 'home') {
     resumeTo = ''
     home()
-  } else if (act === 'start') studio(value)
-  else if (act === 'random') randomBuild()
+  } else if (act === 'start') {
+    leave()
+    begin(value)
+  } else if (act === 'random') randomBuild()
   else if (act === 'ready') ready()
   else if (act === 'category') {
     draft.tab = Number(value)
@@ -1064,7 +1656,7 @@ document.addEventListener('click', (e) => {
     home()
   } else if (act === 'learn') learn()
   else if (act === 'log' || act === 'leaders') records(act)
-  else if (act === 'emote') s.people[0].emote = 1.2
+  else if (act === 'emote') wheel()
   else if (act === 'setup') setup()
   else if (act === 'mode') {
     cfg.mode = value
@@ -1101,17 +1693,7 @@ document.addEventListener('click', (e) => {
         .requestFullscreen()
         .catch(() => (target.textContent = 'Use F11'))
     else target.textContent = 'Use F11'
-  } else if (act === 'replay') {
-    screen = 'replay'
-    $('ring').dataset.scene = 'fight'
-    ui.hidden = true
-    view = 'Corner'
-    playhead = 0
-    $('tools').hidden = false
-    $('view').hidden = true
-    $('pause').textContent = 'End replay'
-    stage.reset(history[0])
-  }
+  } else if (act === 'replay') startReplay()
 })
 function play(dt, now) {
   netTime += dt
@@ -1134,28 +1716,47 @@ function play(dt, now) {
       const inputs = { [id]: localInput() }
       if (net) inputs[1] = remote
       step(s, inputs)
-      key = ''
+      padInput.consume()
       remote.key = ''
       acc -= 1 / 60
     }
   }
-  if (net && (netTime >= 0.05 || (!host && key))) {
+  if (net && (netTime >= 0.05 || (!host && localInput().key))) {
     net.send(host ? snapshot(s) : localInput())
     netTime = 0
-    if (!host) key = ''
+    if (!host) padInput.consume()
   }
   for (const e of s.events)
     if (e.id > eventID) {
       eventID = e.id
-      flash((e.who === id ? 'You · ' : s.people[e.who].name + ' · ') + e.msg)
-      if (e.force) tone(140 + 80 * e.force, 0.15, 0.075)
+      announce(e)
+      sound.impact(e)
     }
+  const a = s.people[id]
+  if (
+    a.pace > 0.38 &&
+    elapsed > lastStep &&
+    !s.rest &&
+    !s.intro &&
+    a.mode === 'free'
+  ) {
+    sound.play(
+      Math.random() < 0.5 ? 'step' : 'shuffle',
+      0.75 * a.pace,
+      0.94 + Math.random() * 0.13,
+    )
+    lastStep = elapsed + 0.37 - 0.126 * a.pace
+  }
+  fightPhase()
   if (elapsed >= expire) $('callout').textContent = ''
   if (hudTime <= elapsed) {
     updateHUD()
     hudTime = elapsed + 1 / 24
-    history.push(snapshot(s))
-    if (history.length > 125) history.shift()
+    if (!s.rest && !s.intro) {
+      history.push(snapshot(s))
+      while (history.length > 2 && history[0].elapsed < s.elapsed - 4.2)
+        history.shift()
+    }
   }
   if (s.end) result()
 }
@@ -1165,7 +1766,14 @@ function frame(now) {
     document.hidden ||
     dt <
       1 /
-        (screen === 'fight' || screen === 'replay'
+        ([
+          'fight',
+          'replay',
+          'finish',
+          'victory',
+          'results',
+          'sequence',
+        ].includes(screen)
           ? 62
           : ['home', 'fighter', 'prep'].includes(screen)
             ? 26
@@ -1177,13 +1785,15 @@ function frame(now) {
   elapsed += dt
   lastFrame = now
   if (screen === 'fight') play(dt, now)
-  else if (screen === 'replay') {
-    playhead += dt * 0.64
-    const current = history.find(
-      (f) => f.elapsed >= history[0].elapsed + playhead,
-    )
-    if (current) s = current
-    else endReplay()
+  else if (screen === 'sequence') sceneTick(dt)
+  else if (screen === 'replay') replayFrame(dt)
+  else if (screen === 'finish') {
+    clock += dt
+    s = settle(postFight, clock)
+    if (clock >= 2.82) startReplay(false)
+  } else if (screen === 'victory' || screen === 'results') {
+    clock += dt
+    if (screen === 'victory' && clock > 6.43) scoreboard()
   } else if (['menu', 'build', 'prep'].includes(view)) {
     s.elapsed += dt
     s.people[0].emote = Math.max(0, s.people[0].emote - dt)
@@ -1199,7 +1809,19 @@ function frame(now) {
       }
     }
   }
-  stage.draw(s, id, view, screen === 'pause' ? 0 : dt, cfg.sensitivity / 100)
+  const viewNow = screen === 'fight' && cur ? cur : view
+  stage.draw(
+    s,
+    id,
+    viewNow,
+    screen === 'pause' ? 0 : screen === 'replay' ? dt * 0.53 : dt,
+    cfg.sensitivity / 100,
+    cfg,
+    clock,
+  )
+  if (screen === 'connecting') clock += dt
+  $('fps').hidden = !cfg.perf
+  if (cfg.perf) $('fps').textContent = Math.round(1 / dt) + ' FPS'
   requestAnimationFrame(frame)
 }
 home()

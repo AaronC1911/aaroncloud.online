@@ -113,6 +113,7 @@ export function cameraMotion(yaw, forward, right) {
   return [forward * sn - right * cs, forward * cs + right * sn]
 }
 export function strikingSide(a, m) {
+  if (m && m === a.move && a.side >= 0) return a.side
   return ['jab', 'hook', 'feint', 'inside', 'teep'].includes(m)
     ? a.lead
     : 1 - a.lead
@@ -140,6 +141,13 @@ export const moves = {
   cross: [0.21, 0.49, 1.45, 10, 12, 'head'],
   hook: [0.24, 0.52, 1.19, 11, 14, 'head'],
   uppercut: [0.26, 0.54, 1.12, 12, 16, 'head'],
+  overhand: [0.37, 0.72, 1.41, 17, 21, 'head'],
+  elbow: [0.18, 0.45, 1.02, 10, 15, 'head'],
+  collar: [0.22, 0.47, 1.23, 8, 0, ''],
+  thai: [0.24, 0.49, 1.2, 8, 0, ''],
+  back: [0.31, 0.56, 1.2, 10, 0, ''],
+  trip: [0.36, 0.73, 1.25, 14, 0, ''],
+  freeLock: [0.22, 0.44, 1.25, 7, 0, ''],
   feint: [0.13, 0.24, 1.45, 2, 0, ''],
   low: [0.27, 0.58, 1.65, 11, 17, 'leg'],
   body: [0.33, 0.7, 1.72, 14, 16, 'body'],
@@ -158,6 +166,8 @@ export const moves = {
   submit: [0.35, 0.69, 1.5, 14, 0, ''],
   escape: [0.18, 0.37, 2, 6, 0, ''],
   reverse: [0.35, 0.65, 1.4, 13, 0, ''],
+  pushOff: [0.22, 0.49, 2, 5, 0, ''],
+  getUp: [0.24, 0.42, 2, 5, 0, ''],
   rise: [0.15, 0.4, 2, 3, 0, ''],
   sweep: [0.19, 0.48, 2, 7, 10, 'leg'],
 }
@@ -174,13 +184,52 @@ export const controls = {
   g: 'tie',
   b: 'shoot',
   x: 'switch',
+  collar: 'collar',
+  elbow: 'elbow',
+  overhand: 'overhand',
+  hook: 'hook',
+  uppercut: 'uppercut',
+  round: 'body',
+  charge: 'shoot',
 }
-export const held = ['w', 'a', 's', 'd', ' ', 'shift', 'q', 'e', 'r', 'f', 'v']
+export const held = [
+  'w',
+  'a',
+  's',
+  'd',
+  ' ',
+  'shift',
+  'q',
+  'e',
+  'r',
+  'f',
+  'v',
+  'timed',
+  'lift',
+  'holdShot',
+  'lock',
+  'post',
+  'push',
+  'freeLock',
+  'bodyLock',
+  'thai',
+  'break',
+  'trip',
+  'stride',
+  'getup',
+]
 const kicks = ['low', 'body', 'high', 'teep'],
   dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export function action(a, key) {
   if (a.mode === 'clinch')
     return {
+      inside: 'inside',
+      knee: 'knee',
+      bodyLock: a.grip >= 2 ? 'back' : 'lock',
+      thai: 'thai',
+      trip: 'trip',
+      break: 'shove',
+      freeLock: 'freeLock',
       j: 'inside',
       k: 'knee',
       g: a.grip ? 'lock' : 'underhook',
@@ -188,11 +237,64 @@ export function action(a, key) {
       v: 'shove',
     }[key]
   if (a.mode === 'top')
-    return { j: 'hammer', k: 'hammer', g: 'submit', v: 'rise' }[key]
-  if (a.mode === 'bottom') return { v: 'escape', b: 'reverse' }[key]
-  if (a.mode === 'catch') return key === 'b' ? 'sweep' : 'shove'
+    return {
+      ground: 'hammer',
+      j: 'hammer',
+      k: 'hammer',
+      g: 'submit',
+      v: 'rise',
+    }[key]
+  if (a.mode === 'bottom')
+    return { v: 'escape', b: 'reverse', pushOff: 'pushOff', getUp: 'getUp' }[
+      key
+    ]
+  if (a.mode === 'catch')
+    return key === 'b' || key === 'sweep' ? 'sweep' : 'shove'
   if (a.mode === 'caught') return key === 'v' ? 'escape' : null
   return controls[key]
+}
+export const commands = new Set([
+  ...Object.keys(controls),
+  'v',
+  'tab',
+  'emote',
+  'inside',
+  'knee',
+  'bodyLock',
+  'thai',
+  'trip',
+  'break',
+  'freeLock',
+  'sweep',
+  'ground',
+  'signature',
+  'loose',
+  'getUp',
+])
+const totals = [
+  'landed',
+  'attempts',
+  'stuns',
+  'drops',
+  'shots',
+  'takes',
+  'subs',
+  'topTime',
+  'tieTime',
+]
+export const scoreOf = (a) => totals.map((k) => a[k])
+export function roundCard(s) {
+  const prev = s.cards.flat()
+  return s.people.map((a, i) =>
+    scoreOf(a).map(
+      (v, j) =>
+        v -
+        prev.reduce(
+          (n, row, k) => n + (k % s.people.length === i ? row[j] : 0),
+          0,
+        ),
+    ),
+  )
 }
 function brain(level) {
   return {
@@ -234,6 +336,10 @@ function think(s, a, t, dt) {
     chance = (p) => Math.random() < p,
     style = a.b.style
   const keyed = (key) => ({ keys, key })
+  if (a.mode === 'clinch' && t.grapple) {
+    if (chance(skill * 0.6)) return keyed('v')
+    return keyed('j')
+  }
   if (a.mode === 'clinch')
     return keyed(
       a.grip === 2 ? 'b' : pick(['j', 'k', 'g', 'g', style === 3 ? 'g' : 'v']),
@@ -307,6 +413,10 @@ function think(s, a, t, dt) {
   let key = b.combo || pick(options)
   b.combo = chance(0.11 + skill * 0.31) ? pick(d < 1.26 ? 'ukij' : 'klt') : null
   if (chance(0.14 * (1 - skill))) key = pick('yiuo')
+  if (a.signature >= 100 && d < 1.37 && chance(0.29 + skill * 0.45))
+    key = 'signature'
+  else if (key === 'u' && chance(0.4))
+    key = chance(d < 1 ? 0.62 : 0.15) ? 'elbow' : 'overhand'
   return keyed(key)
 }
 export function create(mode, player, level = 1, other = null) {
@@ -314,7 +424,12 @@ export function create(mode, player, level = 1, other = null) {
   const s = {
     mode,
     level,
-    time: mode === 'spar' ? 180 : 120,
+    time: mode === 'spar' ? 180 : 300,
+    round: 1,
+    rounds: mode === 'spar' ? 1 : 3,
+    rest: 0,
+    intro: 0,
+    cards: [],
     elapsed: 0,
     people: [],
     events: [],
@@ -335,9 +450,9 @@ export function create(mode, player, level = 1, other = null) {
       b,
       name:
         i === 0
-          ? 'Blue'
+          ? 'Red'
           : i === 1 && other
-            ? 'Red'
+            ? 'Blue'
             : roster.splice(Math.floor(Math.random() * roster.length), 1)[0],
       ai: brain(level),
       x: team ? 1.14 : -1.14,
@@ -379,6 +494,29 @@ export function create(mode, player, level = 1, other = null) {
       ko: false,
       points: 0,
       hits: 0,
+      side: -1,
+      toBody: 0,
+      loose: 0,
+      gesture: 0,
+      posture: 0,
+      clasp: 0,
+      signature: 0,
+      special: 0,
+      grapple: 0,
+      lift: 0,
+      locked: 0,
+      landed: 0,
+      attempts: 0,
+      stuns: 0,
+      takes: 0,
+      subs: 0,
+      topTime: 0,
+      tieTime: 0,
+      hurt: 0,
+      strike: 0,
+      lastSide: 0,
+      lastZone: 0,
+
       shots: 0,
       drops: 0,
       buffer: 0,
@@ -394,6 +532,7 @@ function signal(s, a, msg, force = 0) {
 function clear(a) {
   a.mode = 'free'
   a.pair = -1
+  a.lift = a.posture = a.clasp = a.grapple = a.locked = 0
   a.hold = a.grip = a.danger = a.escape = 0
   a.move = ''
   a.buffer = 0
@@ -438,7 +577,7 @@ function finish(s, a, t, msg) {
   t.move = ''
   signal(s, t, msg, 1)
   if (!s.people.some((p) => p.team === t.team && !p.ko))
-    s.end = { winner: a.team, reason: msg }
+    s.end = { winner: a.team, reason: msg, finisher: a.id }
 }
 function specialty(a, m) {
   return [
@@ -450,18 +589,55 @@ function specialty(a, m) {
     ['knee', 'inside', 'hook', 'hammer'],
   ][a.b.style].includes(m)
 }
-function start(s, a, key) {
-  const m = action(a, key),
+function start(s, a, key, input = {}) {
+  if (key === 'loose') {
+    a.loose = 1 - a.loose
+    return
+  }
+  const special = key === 'signature' && a.signature >= 100 && a.mode === 'free'
+  const m = special
+      ? ['overhand', 'high', 'uppercut'][input.pick || 0]
+      : action(a, key),
     spec = moves[m]
-  if (!spec || (s.mode === 'stand' && ['tie', 'shoot'].includes(m))) return
+  if (!spec || (s.mode === 'stand' && ['tie', 'collar', 'shoot'].includes(m)))
+    return
+  if (key === 'ground' && a.posture < 0.36) return
+  if (a.grapple && a.mode === 'clinch' && key !== 'b') return
+  if (
+    (m === 'thai' && a.grip !== 1) ||
+    (m === 'back' && [3, 4].includes(a.grip))
+  )
+    return
   if (m === 'slam' && a.grip < 2) {
-    signal(s, a, 'Get a body lock · G twice')
+    signal(s, a, 'Hold Shift + S for body lock')
     return
   }
   if (a.stamina < spec[3] * 0.74 && m !== 'escape' && m !== 'rise') {
     signal(s, a, 'Recover stamina')
     return
   }
+  a.special = +special
+  if (special) a.signature = 0
+  a.side = input.side === 0 || input.side === 1 ? input.side : -1
+  a.toBody = +(
+    !!input.body &&
+    [
+      'jab',
+      'cross',
+      'hook',
+      'elbow',
+      'overhand',
+      'uppercut',
+      'inside',
+      'hammer',
+    ].includes(m)
+  )
+  const finishingShot = a.grapple
+  a.grapple = +(key === 'charge')
+  if (spec[4] && m !== 'slam') a.attempts++
+  if (['shoot', 'trip'].includes(m) || (m === 'slam' && !finishingShot))
+    a.takes++
+  if (m === 'submit') a.subs++
   a.seq++
   a.move = m
   a.phase = 0
@@ -477,7 +653,8 @@ function start(s, a, key) {
 }
 function contact(s, a, t) {
   const m = a.move,
-    [, , reach, cost, damage, zone] = moves[m]
+    [, , reach, cost, damage, target] = moves[m],
+    zone = a.toBody ? 'body' : target
   if (m === 'switch') {
     a.lead = 1 - a.lead
     return
@@ -489,9 +666,22 @@ function contact(s, a, t) {
     signal(s, a, 'Break')
     return
   }
+  if (m === 'pushOff' || m === 'getUp') {
+    const force = m === 'pushOff' ? 22 : 15
+    a.escape += force * (t.locked ? 0.61 : 1 + t.posture * 0.7)
+    if (
+      a.escape >= 96 ||
+      (m === 'getUp' && (a.escape > 54 || t.stamina < 12) && !t.locked)
+    ) {
+      release(s, a)
+      push(t, 4, a.yaw)
+      signal(s, a, 'Back to feet')
+    }
+    return
+  }
   if (m === 'escape') {
     a.danger = Math.max(0, a.danger - 36)
-    a.escape += 32 + rand(0, 7)
+    a.escape += (32 + rand(0, 7)) * (t.locked ? 0.78 : 1)
     if (a.escape >= 95 || a.mode === 'caught') {
       release(s, a)
       push(t, 4, a.yaw)
@@ -509,11 +699,33 @@ function contact(s, a, t) {
   if (m === 'submit') {
     t.danger += 38 + (100 - t.stamina) * 0.15
     t.stamina = Math.max(0, t.stamina - 9)
-    signal(s, t, 'Submission')
+    signal(s, t, 'Armbar')
     if (t.danger >= 100) finish(s, a, t, 'Tap out')
     return
   }
+  if (['freeLock', 'thai', 'back'].includes(m)) {
+    a.grip = m === 'back' ? 3 : m === 'thai' ? 4 : 0
+    t.grip = 0
+    signal(
+      s,
+      a,
+      m === 'back' ? 'Back control' : m === 'thai' ? 'Thai clinch' : 'Escaped',
+    )
+    return
+  }
+  if (m === 'trip') {
+    if (t.locked && t.stamina > a.stamina - 8) {
+      signal(s, t, 'Defended')
+      return
+    }
+    ground(s, a, t)
+    return
+  }
   if (m === 'underhook' || m === 'lock') {
+    if (t.locked && t.stamina > a.stamina) {
+      signal(s, t, 'Locked')
+      return
+    }
     t.grip = 0
     a.grip = m === 'lock' ? 2 : 1
     signal(s, a, a.grip === 2 ? 'Body lock' : 'Underhook')
@@ -538,9 +750,12 @@ function contact(s, a, t) {
       if (d < 1.95 && damage) t.counter = 0.43
       return
     }
-    if (['shoot', 'tie'].includes(m)) {
+    if (['shoot', 'tie', 'collar'].includes(m)) {
       if (t.pair !== -1) return
-      if (t.guard === 'sprawl') {
+      if (
+        t.guard === 'sprawl' ||
+        (m === 'shoot' && t.guard === 'low' && t.clasp > 0)
+      ) {
         a.stun = 0.55
         a.balance -= 22
         push(a, -3, a.yaw)
@@ -548,18 +763,21 @@ function contact(s, a, t) {
         return
       }
       if (m === 'shoot') {
-        link(s, a, t, 'top', 'bottom', 10)
-        a.shots++
-        a.points += 8
-        signal(s, t, 'Takedown', 0.53)
+        if (a.grapple) {
+          link(s, a, t, 'clinch', 'clinch', 5)
+          a.grapple = 1
+          a.grip = 2
+          signal(s, a, 'Double leg')
+        } else ground(s, a, t)
       } else {
-        link(s, a, t, 'clinch', 'clinch', 9)
-        signal(s, t, 'Clinch')
+        link(s, a, t, 'clinch', 'clinch', 13)
+        a.grip = m === 'collar' ? 1 : 0
+        signal(s, t, a.grip ? 'Collar tie' : 'Clinch')
       }
       return
     }
     if (
-      t.guard === 'catch' &&
+      (t.guard === 'catch' || (t.guard === 'low' && t.clasp > 0)) &&
       kicks.includes(m) &&
       m !== 'low' &&
       s.mode !== 'stand' &&
@@ -569,8 +787,11 @@ function contact(s, a, t) {
       signal(s, t, 'Kick caught')
       return
     }
-    if (t.guard === 'check' && m === 'low') {
-      a.legs[1 - a.lead] = Math.max(0, a.legs[1 - a.lead] - 6)
+    if (
+      (t.guard === 'check' || (t.guard === 'low' && t.clasp > 0)) &&
+      m === 'low'
+    ) {
+      a.legs[strikingSide(a, m)] = Math.max(0, a.legs[strikingSide(a, m)] - 6)
       a.stun = 0.24
       a.balance -= 14
       signal(s, t, 'Checked', 0.3)
@@ -611,7 +832,9 @@ function contact(s, a, t) {
     (!foot && a.b.guard === 2) || (foot && a.b.guard === 3) ? 1.035 : 1
   const impulse =
     damage *
-    0.52 *
+    0.38 *
+    (a.special ? 1.45 : 1) *
+    (m === 'knee' && a.grip === 4 ? 1.24 : 1) *
     a.b.power *
     bare *
     style *
@@ -624,6 +847,10 @@ function contact(s, a, t) {
       : zone === 'head'
         ? 1 + (100 - t.head) * 0.0017
         : 1
+  a.landed++
+  a.strike = Object.keys(moves).indexOf(m)
+  a.lastSide = limb
+  a.lastZone = ['head', 'body', 'leg'].indexOf(zone)
   const chip = (cover ? 0.095 : 0.155) + (100 - guardArm) * 0.004
   const harm = impulse * (blocked ? chip : vulnerability)
   if (blocked)
@@ -635,16 +862,25 @@ function contact(s, a, t) {
     t.stamina - (blocked ? 0.13 : zone === 'body' ? 0.85 : 0.08) * impulse,
   )
   t.balance -= ((harm * 82) / t.b.mass) * (t.stamina < 25 ? 3.8 : 2.45)
+  a.signature = clamp(a.signature + impulse * (blocked ? 0.23 : 1.22), 0, 100)
+  t.signature = clamp(t.signature + harm * 0.47, 0, 100)
   t.impact = harm / 10
-  t.recoil += harm * 0.43
-  t.sway += (['hook', 'high', 'inside'].includes(m) ? 1 : -0.35) * harm * 0.36
-  const shock = harm * (zone === 'head' ? 1 + (100 - t.head) * 0.006 : 0.7)
-  const rocked = shock >= 12 && t.mode === 'free' && !blocked
+  t.recoil += harm * (zone === 'head' ? 0.58 : zone === 'body' ? -0.24 : 0.11)
+  t.sway +=
+    (['hook', 'elbow', 'overhand', 'high', 'inside'].includes(m) ? 1 : -0.35) *
+    harm *
+    (limb ? -0.53 : 0.53)
+  const shock =
+    harm * 1.19 * (zone === 'head' ? 1 + (100 - t.head) * 0.006 : 0.7)
+  const rocked = shock >= 10.9 && t.mode === 'free' && !blocked
   const stunned = shock >= 8 && t.mode === 'free' && !blocked
   if (!blocked) {
     a.hits++
+    if (stunned) a.stuns++
+    if (rocked) t.hurt = 1.56
     a.points += harm
     if (stunned) t.stun = Math.max(t.stun, rocked ? 0.4 : 0.17)
+    if (rocked) signal(s, t, counter ? 'Counter' : 'Clean')
     if (rocked && t.move && t.phase < moves[t.move][0]) t.move = ''
   }
   a.counter = 0
@@ -670,7 +906,7 @@ function contact(s, a, t) {
               : m === 'hammer'
                 ? 'Ground strike'
                 : 'Clean',
-    harm / 14,
+    Math.max(blocked ? 0.125 : 0, harm / 14),
   )
   if (t.head <= 0 || t.body <= 0) {
     finish(s, a, t, t.head <= 0 ? 'Knockout' : 'Body TKO')
@@ -690,16 +926,66 @@ function contact(s, a, t) {
     signal(s, t, 'Stumbled')
   }
 }
+function ground(s, a, t) {
+  link(s, a, t, 'top', 'bottom', 24)
+  a.shots++
+  a.points += 8
+  signal(s, t, 'Takedown', 0.56)
+}
+function corner(s, dt) {
+  s.rest = Math.max(0, s.rest - dt)
+  for (const a of s.people) {
+    if (a.ko) continue
+    const dx = (a.team ? 3.75 : -3.75) - a.x,
+      dz = (Math.floor(a.id / 2) - (s.people.length / 2 - 1) / 2) * 1.6 - a.z
+    const k = Math.min(1, (dt * 2.5) / Math.max(0.01, Math.hypot(dx, dz)))
+    a.x += k * dx
+    a.z += k * dz
+    a.pace = clamp(Math.hypot(dx, dz))
+    a.step += a.pace * dt * 10
+    a.yaw = a.team ? -Math.PI / 2 : Math.PI / 2
+    a.stamina = Math.min(100, a.stamina + dt * 5.6 * a.b.cardio)
+    a.balance = Math.min(100, a.balance + dt * 7)
+    a.head = Math.min(100, a.head + dt * 0.57)
+    a.body = Math.min(100, a.body + dt * 0.46)
+    for (let i = 0; i < 2; i++) a.arms[i] = Math.min(100, a.arms[i] + dt * 0.47)
+  }
+  if (!s.rest) {
+    s.round++
+    s.time = 300
+    signal(
+      s,
+      s.people.find((a) => !a.ko),
+      'Round ' + s.round,
+    )
+  }
+}
 export function step(s, inputs, dt = 1 / 60) {
   if (s.end) return
   s.elapsed += dt
-  s.time = Math.max(0, s.time - dt)
+  if (s.intro > 0) {
+    s.intro = Math.max(0, s.intro - dt)
+    return
+  }
+  if (s.rest > 0) {
+    corner(s, dt)
+    return
+  }
+  s.time = Math.max(0, s.time - dt * (s.rounds > 1 ? 2.5 : 1))
   for (const a of s.people) {
+    a.hurt = Math.max(0, a.hurt - dt)
+    a.clasp = Math.max(0, a.clasp - dt)
+    if (a.mode === 'top') a.topTime += dt
+    if (
+      a.mode === 'clinch' &&
+      (a.grip || a.locked || s.people[a.pair]?.grip === 0)
+    )
+      a.tieTime += dt
     a.counter = Math.max(0, a.counter - dt)
     a.emote = Math.max(0, a.emote - dt)
     a.impact = Math.max(0, a.impact - dt * 3)
-    a.recoil *= Math.exp(-dt * 12)
-    a.sway *= Math.exp(-dt * 12)
+    a.recoil *= Math.exp(-dt * 8.7)
+    a.sway *= Math.exp(-dt * 7.8)
     a.stun = Math.max(0, a.stun - dt)
     if (!a.ko) a.down = Math.max(0, a.down - dt)
     a.hold -= dt
@@ -746,19 +1032,66 @@ export function step(s, inputs, dt = 1 / 60) {
     if (!a.ko && !a.down) {
       const { keys = [], key } = input || think(s, a, t, dt),
         has = (k) => keys.includes(k)
-      if (key === 'emote' && a.mode === 'free') a.emote = 1.2
-      else if (key && key !== 'tab') {
+      a.locked = +(has('lock') || (a.mode === 'top' && has(' ')))
+      a.posture = clamp(
+        a.posture + (has('post') || a.move === 'hammer' ? 3 : -3) * dt,
+      )
+      if (has('timed')) a.clasp = 0.12
+      if (a.mode === 'clinch' && a.locked && t.grapple) t.grip = 1
+      if (a.grapple && a.mode === 'clinch') {
+        if (!has('holdShot')) {
+          if (a.lift > 0.18) {
+            a.grip = 2
+            start(s, a, 'b')
+          } else ground(s, a, t)
+          a.grapple = 0
+        } else if (!has('lift')) a.lift = Math.min(1, a.lift + dt * 3.4)
+        else if (a.lift > 0.15) {
+          a.grapple = 0
+          a.lift = 0
+          release(s, a)
+          signal(s, a, 'Set down')
+        }
+      }
+      let intent = key
+      if (key === 'loose') {
+        a.loose = 1 - a.loose
+        intent = ''
+      }
+      if (a.mode === 'bottom' && has('push'))
+        intent = has('lift') ? 'v' : 'pushOff'
+      if (a.mode === 'clinch' && !a.grapple) {
+        for (const k of ['break', 'freeLock', 'thai', 'bodyLock', 'trip'])
+          if (has(k)) intent = k
+      }
+      if (
+        a.move &&
+        ((intent === 'charge' && a.move === 'tie') ||
+          (intent === 'elbow' && a.move === 'hook') ||
+          (intent === 'h' && a.move === 'body') ||
+          (intent === 'collar' && a.move === 'tie')) &&
+        a.phase < moves[a.move][0]
+      ) {
+        if (moves[a.move][4]) a.attempts--
+        a.stamina = Math.min(100, a.stamina + moves[a.move][3] * 0.8)
+        a.move = ''
+      }
+      if (intent === 'emote' && a.mode === 'free') {
+        a.emote = 1.2
+        a.gesture = input?.pick || 0
+      } else if (intent && intent !== 'tab') {
         a.emote = 0
-        a.key = key
+        a.key = intent
+        a.pending = { side: input?.side, body: input?.body, pick: input?.pick }
         a.buffer = 0.22
       }
       a.buffer -= dt
       if (!a.stun && !a.move && a.buffer > 0) {
-        start(s, a, a.key)
+        start(s, a, a.key, a.pending)
         a.buffer = 0
       }
       if (!a.move && !a.stun) {
-        if (has(' ')) {
+        if (has(' ') && !a.move) {
           a.emote = 0
           a.guard = has('shift') ? 'low' : 'high'
         } else if (a.mode === 'free') {
@@ -775,7 +1108,8 @@ export function step(s, inputs, dt = 1 / 60) {
       }
       if (a.mode === 'free' && !a.stun) {
         const speed =
-          2.4 *
+          2.66 *
+          (a.loose ? 1.13 : 1) *
           a.b.speed *
           (0.46 + 0.0039 * a.legs[a.lead] + 0.0015 * a.legs[1 - a.lead]) *
           (a.guard ? 0.45 : a.move ? 0.46 : 1) *
@@ -817,7 +1151,9 @@ export function step(s, inputs, dt = 1 / 60) {
       forward = clamp(
         (dist(t, a) -
           (a.mode === 'clinch'
-            ? 0.64
+            ? a.grip === 3 || t.grip === 3
+              ? 0.48
+              : 0.64
             : a.mode === 'top' || a.mode === 'bottom'
               ? 0.43
               : 0.82)) *
@@ -827,7 +1163,33 @@ export function step(s, inputs, dt = 1 / 60) {
       )
     const yaw =
       a.mode === 'free' && Number.isFinite(input?.yaw) ? input.yaw : a.yaw
-    const [mx, mz] = cameraMotion(yaw, forward, strafe)
+    let [mx, mz] = cameraMotion(yaw, forward, strafe)
+    if (a.pair >= 0 && ['clinch', 'top', 'bottom'].includes(a.mode)) {
+      const drive = (p) => {
+        const inp = inputs[p.id],
+          keys = inp?.keys || []
+        if (!inp || keys.includes('shift')) return [0, 0]
+        const factor =
+          p.mode === 'bottom'
+            ? 0.32
+            : p.mode === 'top'
+              ? 0.38
+              : p.grip
+                ? 1.09
+                : 0.72
+        return cameraMotion(
+          inp.yaw ?? p.yaw,
+          p.mode === 'top'
+            ? 0
+            : (+keys.includes('w') - keys.includes('s')) * factor,
+          (+keys.includes('d') - keys.includes('a')) * factor,
+        )
+      }
+      const u = drive(a),
+        v = drive(t)
+      mx += u[0] + v[0]
+      mz += u[1] + v[1]
+    }
     const drag = 1 - Math.exp(-dt * (a.down ? 4 : 11))
     a.vx += (mx - a.vx) * drag
     a.vz += (mz - a.vz) * drag
@@ -863,6 +1225,28 @@ export function step(s, inputs, dt = 1 / 60) {
     }
   }
   if (!s.time) {
+    if (s.round < s.rounds) {
+      s.cards.push(roundCard(s))
+      s.rest = 15
+      for (const a of s.people) {
+        clear(a)
+        a.guard = ''
+        if (!a.ko)
+          a.down =
+            a.stun =
+            a.hurt =
+            a.bend =
+            a.lean =
+            a.vx =
+            a.vz =
+            a.pace =
+            a.impact =
+            a.recoil =
+            a.sway =
+              0
+      }
+      return
+    }
     const delta = s.people.reduce(
       (sum, p) => sum + (p.team ? -1 : 1) * (p.points + (p.ko ? -50 : 0)),
       0,
