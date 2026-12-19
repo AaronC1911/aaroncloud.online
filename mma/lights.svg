@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 146">
+<defs>
+<radialGradient id="beam"><stop stop-color="#fff"/><stop offset=".14" stop-color="#cbd6e3"/><stop offset="1" stop-color="#253446" stop-opacity="0"/></radialGradient>
+<pattern id="mesh" width="13" height="13" patternUnits="userSpaceOnUse"><path d="M0 0L13 13M0 13L13 0" fill="none" stroke="#626574"/></pattern>
+<pattern id="led" width="17" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="6" fill="#fdfdf8"/></pattern>
+</defs>
+<path fill="#15171d" d="M0 0H500V146H0z"/>
+<g transform="translate(378 54) rotate(-21)"><ellipse rx="216" ry="130" fill="url(#beam)"/><rect x="-90" y="-17" width="180" height="28" fill="url(#led)"/></g>
+<path d="M410 0L260 145H452L488 0Z" fill="#fce8cc" opacity=".2"/>
+<path d="M90 100L348 75L504 100V148H90Z" fill="url(#mesh)" stroke="#16171b" stroke-width="5"/>
+<path d="M345 74v75" stroke="#0b0d10" stroke-width="16"/>
+<path d="M349 74v75" stroke="#697e95" stroke-width="2"/>
+<path d="M160 0l-45 85L307 0M294 0L157 142L232 70L383 0M469 0L275 146L397 67L499 4" opacity=".6" fill="#101114"/>
+</svg>

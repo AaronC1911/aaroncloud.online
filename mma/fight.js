@@ -32,37 +32,90 @@ export const names = [
 export const base = {
   height: 180,
   muscle: 55,
-  fat: 22,
+  fat: 16,
+  shoulders: 0,
+  arms: 0,
+  legs: 0,
+  guard: 0,
+  stance: 0,
   skin: 1,
   hair: 1,
-  shorts: 0,
-  gloves: 0,
+  dye: 0,
+  beard: 0,
+  eyes: 0,
+  brow: 0,
+  paint: 0,
+  tattoo: 0,
+  shorts: 2,
+  pattern: 0,
+  gloves: 2,
+  mitt: 0,
+  wrap: 2,
+  trim: 6,
+  title: 0,
   style: 0,
 }
-
+export const ranges = [
+  [80, 155],
+  [156, 172],
+  [173, 205],
+  [206, 240],
+  [241, 340],
+]
+export const limits = {
+  height: [163, 203],
+  muscle: [0, 100],
+  fat: [4, 40],
+  shoulders: [-12, 12],
+  arms: [-10, 10],
+  legs: [-10, 10],
+  guard: [0, 4],
+  stance: [0, 1],
+  skin: [0, 5],
+  hair: [0, 4],
+  dye: [0, 5],
+  beard: [0, 3],
+  eyes: [0, 2],
+  brow: [0, 2],
+  paint: [0, 3],
+  tattoo: [0, 3],
+  pattern: [0, 3],
+  mitt: [0, 2],
+  title: [0, 5],
+  style: [0, 5],
+}
 export function build(data = base) {
   const b = { ...base }
   for (const k in b)
     if (Number.isInteger(data?.[k]))
-      b[k] = clamp(
-        data[k],
-        ...(k === 'height'
-          ? [158, 205]
-          : ['muscle', 'fat'].includes(k)
-            ? [0, 100]
-            : [0, k === 'skin' ? 3 : k === 'hair' ? 3 : 5]),
-      )
-  const { height: h, muscle: m, fat: f } = b,
-    mass = Math.round((h / 180) ** 2 * (54 + 0.36 * m + 0.29 * f))
+      b[k] = clamp(data[k], ...(limits[k] || [0, 7]))
+  const { height: h, muscle: m, fat: f, shoulders: w, arms: u, legs: l } = b
+  const kg =
+    (h / 180) ** 2 *
+    (52 + 0.36 * m + 0.5 * f + 0.17 * w + 0.056 * u + 0.112 * l)
+  const lbs = Math.round(kg * 2.20462)
   return {
     ...b,
-    mass,
-    reach: Math.round(h * 1.024),
-    power: 0.68 + mass * 0.0026 + m * 0.0024,
-    speed: clamp(1.04 - (mass - 80) * 0.004 + m * 0.0004, 0.74, 1.2),
-    cardio: clamp(1.27 - mass * 0.002 - f * 0.002 - m * 0.001, 0.62, 1.2),
-    division: [70, 78, 86, 102, Infinity].findIndex((v) => mass <= v),
+    lbs,
+    mass: kg,
+    reach: Math.round(h * (1.024 + u * 0.0068 + w * 0.0019)),
+    kickReach: (h / 180) * (1 + l * 0.008),
+    power: 0.68 + kg * 0.0026 + m * 0.0024 + w * 0.002,
+    speed: clamp(1.04 - (kg - 80) * 0.004 + m * 0.0004 - u * 0.001, 0.74, 1.2),
+    cardio: clamp(1.27 - kg * 0.002 - f * 0.004 - m * 0.001, 0.62, 1.2),
+    division: ranges.findIndex(([, max]) => lbs <= max),
   }
+}
+// Camera look direction projected onto the mat. The right vector is perpendicular to it.
+export function cameraMotion(yaw, forward, right) {
+  const sn = Math.sin(yaw),
+    cs = Math.cos(yaw)
+  return [forward * sn - right * cs, forward * cs + right * sn]
+}
+export function strikingSide(a, m) {
+  return ['jab', 'hook', 'feint', 'inside', 'teep'].includes(m)
+    ? a.lead
+    : 1 - a.lead
 }
 export function opponent(b, open = false) {
   let other
@@ -70,7 +123,7 @@ export function opponent(b, open = false) {
     other = build({
       height: Math.round(rand(160, 202)),
       muscle: Math.floor(rand(18, 98)),
-      fat: Math.floor(rand(4, 76)),
+      fat: Math.floor(rand(5, 36)),
       skin: Math.floor(rand(0, 4)),
       hair: Math.floor(rand(0, 4)),
       shorts: (b.shorts + 1 + Math.floor(rand(0, 5))) % 6,
@@ -296,7 +349,10 @@ export function create(mode, player, level = 1, other = null) {
       head: 100,
       body: 100,
       legs: [100, 100],
-      lead: 0,
+      arms: [100, 100],
+      lead: b.stance,
+      emote: 0,
+      counter: 0,
       stamina: 100,
       balance: 100,
       guard: '',
@@ -469,7 +525,7 @@ function contact(s, a, t) {
         ((t.x - a.x) * Math.sin(a.yaw) + (t.z - a.z) * Math.cos(a.yaw)) /
         Math.max(0.1, d)
     const miss =
-      d > (reach * a.b.reach) / 184 ||
+      d > reach * (kicks.includes(m) ? a.b.kickReach : a.b.reach / 184) ||
       along < 0.67 ||
       t.down > 0 ||
       ['top', 'bottom'].includes(t.mode) ||
@@ -479,6 +535,7 @@ function contact(s, a, t) {
     if (miss) {
       a.stamina = Math.max(0, a.stamina - cost * 0.29)
       a.balance -= cost * 0.44
+      if (d < 1.95 && damage) t.counter = 0.43
       return
     }
     if (['shoot', 'tie'].includes(m)) {
@@ -513,7 +570,7 @@ function contact(s, a, t) {
       return
     }
     if (t.guard === 'check' && m === 'low') {
-      a.legs[1 - a.lead] = Math.max(0, a.legs[1 - a.lead] - 11)
+      a.legs[1 - a.lead] = Math.max(0, a.legs[1 - a.lead] - 6)
       a.stun = 0.24
       a.balance -= 14
       signal(s, t, 'Checked', 0.3)
@@ -529,37 +586,74 @@ function contact(s, a, t) {
     t.stamina > 4 &&
     ((t.guard === 'high' && zone === 'head') ||
       (t.guard === 'low' && zone !== 'head'))
-  const bare = s.mode === 'bare' && !kicks.includes(m) ? 1.27 : 1
+  const foot = kicks.includes(m) || m === 'knee'
+  const limb = strikingSide(a, m)
+  const health = (foot ? a.legs : a.arms)[limb]
+  const defending = 1 - limb
+  const guardArm = t.arms[defending]
+  const guardStyle = t.b.guard
+  const shell = guardStyle === 4 && defending === t.lead
+  const cover =
+    (guardStyle === 0 && zone === 'head') ||
+    (guardStyle === 1 && zone !== 'head') ||
+    shell
+  const counter =
+    !blocked &&
+    ((t.move && t.phase < moves[t.move][0] && moves[t.move][4] > 0) ||
+      a.counter > 0)
+  const closing = clamp(
+    (a.vx - t.vx) * Math.sin(a.yaw) + (a.vz - t.vz) * Math.cos(a.yaw),
+    -2,
+    2,
+  )
+  const bare = s.mode === 'bare' && !foot ? 1.22 : 1
+  const style =
+    (!foot && a.b.guard === 2) || (foot && a.b.guard === 3) ? 1.035 : 1
   const impulse =
     damage *
+    0.52 *
     a.b.power *
     bare *
-    (0.8 +
-      a.stamina * 0.002 +
-      clamp(
-        (a.vx - t.vx) * Math.sin(a.yaw) + (a.vz - t.vz) * Math.cos(a.yaw),
-        -2,
-        2,
-      ) *
-        0.07)
-  const harm = impulse * (blocked ? 0.16 : 1)
+    style *
+    (0.8 + a.stamina * 0.002 + closing * 0.07) *
+    (0.54 + health * 0.0046) *
+    (counter ? 1.17 : 1)
+  const vulnerability =
+    zone === 'body'
+      ? 1 + (100 - t.body) * 0.003
+      : zone === 'head'
+        ? 1 + (100 - t.head) * 0.0017
+        : 1
+  const chip = (cover ? 0.095 : 0.155) + (100 - guardArm) * 0.004
+  const harm = impulse * (blocked ? chip : vulnerability)
+  if (blocked)
+    t.arms[defending] = Math.max(0, guardArm - impulse * (cover ? 0.46 : 0.61))
   if (zone === 'leg') t.legs[t.lead] = Math.max(0, t.legs[t.lead] - harm)
   else t[zone] = Math.max(0, t[zone] - harm)
   t.stamina = Math.max(
     0,
-    t.stamina - (blocked ? 0.64 : zone === 'body' ? 0.82 : 0.09) * impulse,
+    t.stamina - (blocked ? 0.13 : zone === 'body' ? 0.85 : 0.08) * impulse,
   )
-  t.balance -= ((harm * 82) / t.b.mass) * (t.stamina < 25 ? 2.4 : 1.65)
-  t.impact = harm / 16
-  t.recoil += harm * 0.28
-  t.sway += (['hook', 'high', 'inside'].includes(m) ? 1 : -0.35) * harm * 0.25
+  t.balance -= ((harm * 82) / t.b.mass) * (t.stamina < 25 ? 3.8 : 2.45)
+  t.impact = harm / 10
+  t.recoil += harm * 0.43
+  t.sway += (['hook', 'high', 'inside'].includes(m) ? 1 : -0.35) * harm * 0.36
+  const shock = harm * (zone === 'head' ? 1 + (100 - t.head) * 0.006 : 0.7)
+  const rocked = shock >= 12 && t.mode === 'free' && !blocked
+  const stunned = shock >= 8 && t.mode === 'free' && !blocked
   if (!blocked) {
     a.hits++
     a.points += harm
-    if (harm > 12 && t.mode === 'free') t.stun = Math.max(t.stun, harm * 0.012)
+    if (stunned) t.stun = Math.max(t.stun, rocked ? 0.4 : 0.17)
+    if (rocked && t.move && t.phase < moves[t.move][0]) t.move = ''
   }
+  a.counter = 0
   if (t.mode === 'free')
-    push(t, (m === 'teep' ? 5 : impulse * 0.105) * (blocked ? 0.48 : 1), a.yaw)
+    push(
+      t,
+      (m === 'teep' ? 4.2 : impulse * 0.145) * (blocked ? 0.38 : 1),
+      a.yaw,
+    )
   signal(
     s,
     t,
@@ -567,10 +661,16 @@ function contact(s, a, t) {
       ? 'Blocked'
       : m === 'slam'
         ? 'Slam'
-        : m === 'hammer'
-          ? 'Ground strike'
-          : m + ' · ' + Math.round(harm),
-    harm / 24,
+        : rocked
+          ? 'Rocked'
+          : counter
+            ? 'Counter'
+            : stunned
+              ? 'Stunned'
+              : m === 'hammer'
+                ? 'Ground strike'
+                : 'Clean',
+    harm / 14,
   )
   if (t.head <= 0 || t.body <= 0) {
     finish(s, a, t, t.head <= 0 ? 'Knockout' : 'Body TKO')
@@ -581,7 +681,7 @@ function contact(s, a, t) {
     (t.mode === 'free' &&
       (t.balance <= 0 ||
         (zone === 'leg' && t.legs[t.lead] < 14 && !blocked) ||
-        (harm > 19 && t.head < 39 && !blocked)))
+        (shock > 15 && t.head < 28 && !blocked)))
   )
     fall(s, a, t, 3)
   else if (t.balance < 30 && !blocked && t.mode === 'free') {
@@ -595,6 +695,8 @@ export function step(s, inputs, dt = 1 / 60) {
   s.elapsed += dt
   s.time = Math.max(0, s.time - dt)
   for (const a of s.people) {
+    a.counter = Math.max(0, a.counter - dt)
+    a.emote = Math.max(0, a.emote - dt)
     a.impact = Math.max(0, a.impact - dt * 3)
     a.recoil *= Math.exp(-dt * 12)
     a.sway *= Math.exp(-dt * 12)
@@ -644,7 +746,9 @@ export function step(s, inputs, dt = 1 / 60) {
     if (!a.ko && !a.down) {
       const { keys = [], key } = input || think(s, a, t, dt),
         has = (k) => keys.includes(k)
-      if (key && key !== 'tab') {
+      if (key === 'emote' && a.mode === 'free') a.emote = 1.2
+      else if (key && key !== 'tab') {
+        a.emote = 0
         a.key = key
         a.buffer = 0.22
       }
@@ -654,8 +758,10 @@ export function step(s, inputs, dt = 1 / 60) {
         a.buffer = 0
       }
       if (!a.move && !a.stun) {
-        if (has(' ') && a.stamina > 2) a.guard = has('shift') ? 'low' : 'high'
-        else if (a.mode === 'free') {
+        if (has(' ')) {
+          a.emote = 0
+          a.guard = has('shift') ? 'low' : 'high'
+        } else if (a.mode === 'free') {
           a.guard = has('v')
             ? 'sprawl'
             : has('f')
@@ -671,23 +777,26 @@ export function step(s, inputs, dt = 1 / 60) {
         const speed =
           2.4 *
           a.b.speed *
-          (0.53 + 0.0047 * a.legs[a.lead]) *
+          (0.46 + 0.0039 * a.legs[a.lead] + 0.0015 * a.legs[1 - a.lead]) *
           (a.guard ? 0.45 : a.move ? 0.46 : 1) *
           (0.65 + a.stamina * 0.0035)
         forward = (+has('w') - 0.79 * has('s')) * speed
         strafe = (+has('d') - has('a')) * speed * 0.84
       }
+      const guarding = a.guard === 'high' || a.guard === 'low'
       const effort =
         Math.hypot(forward, strafe) * 1.6 +
-        (a.guard ? 6 : 0) +
+        (a.guard && !guarding ? 5 : 0) +
         Math.abs(lean) * 4 +
         duck * 4
       const regen =
-        a.move || a.stun ? 0 : a.guard || lean || duck ? 0 : effort ? 10 : 16
+        a.move || a.stun || (!guarding && a.guard) || lean || duck
+          ? 0
+          : (effort ? 10 : 16) * (guarding ? 0.94 : 1)
       a.stamina = clamp(
         a.stamina +
           dt *
-            (regen * a.b.cardio * (0.65 + a.body * 0.0035) -
+            (regen * a.b.cardio * (0.45 + a.body * 0.0055) -
               effort / a.b.cardio),
         0,
         100,
@@ -716,11 +825,12 @@ export function step(s, inputs, dt = 1 / 60) {
         -1.8,
         3,
       )
-    const sn = Math.sin(a.yaw),
-      cs = Math.cos(a.yaw),
-      drag = 1 - Math.exp(-dt * (a.down ? 4 : 8))
-    a.vx += (forward * sn - strafe * cs - a.vx) * drag
-    a.vz += (forward * cs + strafe * sn - a.vz) * drag
+    const yaw =
+      a.mode === 'free' && Number.isFinite(input?.yaw) ? input.yaw : a.yaw
+    const [mx, mz] = cameraMotion(yaw, forward, strafe)
+    const drag = 1 - Math.exp(-dt * (a.down ? 4 : 11))
+    a.vx += (mx - a.vx) * drag
+    a.vz += (mz - a.vz) * drag
     a.x += a.vx * dt
     a.z += a.vz * dt
     a.pace = Math.min(1, Math.hypot(a.vx, a.vz) * 0.62)
@@ -767,6 +877,10 @@ export function snapshot(s) {
   return {
     ...s,
     events: s.events.slice(-2),
-    people: s.people.map(({ ai, ...p }) => ({ ...p, legs: [...p.legs] })),
+    people: s.people.map(({ ai, ...p }) => ({
+      ...p,
+      arms: [...p.arms],
+      legs: [...p.legs],
+    })),
   }
 }

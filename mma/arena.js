@@ -1,6 +1,6 @@
 import * as T from './lib/three.module.min.js'
-import { fighter } from './rig.js'
-import { clamp } from './fight.js'
+import { fighter, firstPersonArms } from './rig.js?v=2'
+import { clamp } from './fight.js?v=2'
 const V = (...a) => new T.Vector3(...a)
 const pi = Math.PI
 function canvasMap(w, h, paint) {
@@ -246,7 +246,17 @@ export function arena(canvas) {
     cam = new T.PerspectiveCamera(43, 1, 0.035, 60)
   scene.background = new T.Color('#070c1b')
   scene.fog = new T.FogExp2('#0a1126', 0.042)
-  const set = venue(scene)
+  const environment = new T.Group()
+  scene.add(environment, cam)
+  const set = venue(environment),
+    arenaColor = scene.background
+  let heading = 0,
+    arms = null,
+    owner = -1
+  const studioLight = new T.DirectionalLight(0xffe1bf, 2)
+  studioLight.position.set(-3, 3, 4)
+  scene.add(studioLight)
+
   const main = new T.DirectionalLight(0xfff3df, 2.35)
   main.position.set(2, 8, 3)
   scene.add(main)
@@ -290,6 +300,7 @@ export function arena(canvas) {
     if (!renderer) {
       renderer = new T.WebGLRenderer({
         canvas,
+        alpha: true,
         antialias: false,
         powerPreference: 'low-power',
       })
@@ -332,8 +343,14 @@ export function arena(canvas) {
     cam.updateProjectionMatrix()
   }
   function reset(s) {
+    if (arms) cam.remove(arms.root)
+    arms = null
+    owner = -1
     for (const r of rigs) scene.remove(r.root, r.shadow, r.marker)
-    for (const r of rigs) r.shadow.material.dispose()
+    for (const r of rigs) {
+      r.dispose()
+      r.shadow.material.dispose()
+    }
     rigs = s.people.map((a) => {
       const r = fighter(scene, a.b, s.mode === 'bare')
       r.marker = mesh(scene, ring, teamColors[a.team], 0, 0.018, 0)
@@ -361,20 +378,40 @@ export function arena(canvas) {
   function draw(s, id, view, dt, sensitivity) {
     const a = s.people[id],
       t = s.people[a.target],
-      menu = view === 'menu' || view === 'build',
+      menu = ['menu', 'build', 'prep'].includes(view),
       fp = view === 'Eyes',
       ground = ['top', 'bottom'].includes(a.mode)
+    environment.visible = !menu
+    scene.background = menu ? null : arenaColor
+    studioLight.visible = menu
+    if (fp && owner !== id) {
+      if (arms) cam.remove(arms.root)
+      arms = firstPersonArms(cam, a.b, s.mode === 'bare')
+      owner = id
+    }
+    if (arms) arms.root.visible = fp && !a.down
     rigs.forEach((r, i) => {
       const f = s.people[i]
-      r.root.visible = view !== 'build' || i === 0
+      r.root.visible = menu ? i === 0 : !fp || i !== id
       r.face.visible = !fp || i !== id
-      r.update(f, s.elapsed, dt)
+      if (!menu || i === 0)
+        r.update(
+          menu
+            ? {
+                ...f,
+                preview: true,
+                portrait: view === 'menu' || (view === 'build' && f.appearance),
+              }
+            : f,
+          s.elapsed,
+          dt,
+        )
       r.marker.visible = s.people.length > 2 && !f.ko
       r.marker.position.set(f.x, 0.019, f.z)
       r.marker.material = teamColors[f.id === id ? 2 : f.team]
       r.marker.scale.setScalar(f.id === id || a.target === i ? 1.18 : 0.82)
       r.shadow.position.set(f.x, 0.01, f.z)
-      r.shadow.visible = r.root.visible
+      r.shadow.visible = r.root.visible && view !== 'menu'
     })
     const eye = V(),
       focus = V(),
@@ -384,24 +421,43 @@ export function arena(canvas) {
       center = V((a.x + t.x) * 0.5, ground ? 0.58 : 1, (a.z + t.z) * 0.5)
     let fov = 43
     if (menu) {
-      const narrow = cam.aspect < 1.12 || canvas.clientWidth <= 800
-      const u = Math.sin(s.elapsed * 0.34)
-      if (view === 'build') {
-        focus.set(a.x, 0.99, a.z)
-        eye.set(a.x + 2.86, 1.32, a.z + u * 0.93 + 0.53)
-        if (!narrow) focus.z += cam.aspect * 0.44
-      } else {
-        focus.set(-0.09, 1.24, 0)
-        eye.set(0.75 + 0.74 * u, 1.39, 2.74 + narrow * 0.64)
-      }
-      if (view !== 'build') focus.x -= narrow ? 0 : cam.aspect * 0.39
-      if (narrow) {
-        focus.y -= view === 'build' ? 0.67 : 0.63
-        eye.z += Math.max(0, (0.88 - cam.aspect) * 3.9)
-      }
+      // Shift projection instead of rotating the camera to keep the portrait undistorted.
+      const narrow = canvas.clientWidth <= 760,
+        portrait = view === 'menu'
+      const height = a.b.height / 180
+      const framing = portrait ? 1.46 : 2.92 + Math.max(0, height - 1) * 2.4
+      const targetX = narrow
+        ? portrait
+          ? 0.68
+          : view === 'prep'
+            ? 0.74
+            : 0.5
+        : view === 'prep'
+          ? 0.85
+          : 0.705
+      const targetY = narrow
+        ? portrait
+          ? 0.4
+          : 0.21
+        : portrait
+          ? 0.565
+          : 0.505
+      const frame = narrow ? (portrait ? 2.48 : 8.65) : framing
+      const y = portrait ? 1.26 * height : 1.01 * height
+      eye.set(a.x, y, frame / (2 * Math.tan((fov * pi) / 360)))
+      focus.set(a.x, y, 0)
+      cam.setViewOffset(
+        1000 * cam.aspect,
+        1000,
+        (0.5 - targetX) * 1000 * cam.aspect,
+        (0.5 - targetY) * 1000,
+        1000 * cam.aspect,
+        1000,
+      )
     } else if (fp) {
       rigs[id].face.getWorldPosition(eye)
-      eye.addScaledVector(dir, 0.145)
+      eye.addScaledVector(dir, 0.055)
+      eye.y += 0.028
       rigs[t.id].face.getWorldPosition(focus)
       focus.y -= ground ? 0.035 : 0.15
       if (ground && a.mode === 'top') eye.addScaledVector(dir, -0.22)
@@ -434,7 +490,9 @@ export function arena(canvas) {
         team ? 53 : 46,
         107,
       )
-      eye.copy(center).addScaledVector(side, scale).addScaledVector(dir, 0.6)
+      // A stable broadcast axis lets the fighters cross on screen without a 180° orbit.
+      eye.copy(center)
+      eye.z += scale
       eye.y += team ? 3.72 : ground ? 2.25 : 1.02 + Math.max(0, span - 2) * 0.28
     }
     if (!menu && !fp) {
@@ -442,13 +500,25 @@ export function arena(canvas) {
       // Keep sightlines clear of the crowd when fighters reach the fence.
       const radius = Math.hypot(eye.x, eye.z)
       if (radius > 6.1) {
-        eye.x *= 6.1 / radius
-        eye.z *= 6.1 / radius
-        eye.y += Math.min(5, (radius - 6.1) * 1.34)
+        const offset = eye.clone().sub(focus)
+        const fraction = clamp(
+          1 - (radius - 6.1) / Math.max(0.01, Math.hypot(offset.x, offset.z)),
+          0.35,
+          1,
+        )
+        eye.x = focus.x + offset.x * fraction
+        eye.z = focus.z + offset.z * fraction
+        eye.y += Math.min(4, (radius - 6.1) * 1.22)
       }
     }
+    if (!menu && cam.view?.enabled) cam.clearViewOffset()
+    cam.near = fp ? 0.012 : 0.035
     const k =
-      prevScene && prevScene !== 'menu' && prevScene !== 'build' && !menu
+      prevScene &&
+      prevScene !== 'menu' &&
+      prevScene !== 'build' &&
+      prevScene !== 'prep' &&
+      !menu
         ? 1 - Math.exp(-dt * sensitivity * (fp ? 25 : 10))
         : menu && prevScene === view
           ? 0.15
@@ -458,6 +528,9 @@ export function arena(canvas) {
     cam.fov += (fov - cam.fov) * k
     cam.updateProjectionMatrix()
     prevScene = view
+    if (fp) arms.update(a, cam.aspect, cam.fov)
+    if (Math.hypot(look.x - cam.position.x, look.z - cam.position.z) > 0.01)
+      heading = Math.atan2(look.x - cam.position.x, look.z - cam.position.z)
     for (const e of s.events) {
       if (e.id <= last) continue
       last = e.id
@@ -490,12 +563,12 @@ export function arena(canvas) {
       )
     })
     fx.instanceMatrix.needsUpdate = true
-    renderer.setRenderTarget(post)
+    renderer.setRenderTarget(menu ? null : post)
     renderer.render(scene, cam)
-    if (post) {
+    if (!menu && post) {
       renderer.setRenderTarget(null)
       renderer.render(output, flat)
     }
   }
-  return { configure, reset, draw, resize }
+  return { configure, reset, draw, resize, heading: () => heading }
 }

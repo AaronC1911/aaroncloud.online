@@ -1,5 +1,9 @@
+import { paintBackdrop } from './texture.js?v=2'
+paintBackdrop()
 import {
   create,
+  names,
+  pick,
   step,
   build,
   base,
@@ -9,9 +13,20 @@ import {
   held,
   snapshot,
   clamp,
-} from './fight.js'
-import { arena } from './arena.js'
-import { lobby, safeInput, decode } from './net.js'
+} from './fight.js?v=2'
+import { arena } from './arena.js?v=2'
+import { lobby, safeInput, decode } from './net.js?v=2'
+import {
+  titles,
+  pages,
+  homeMarkup,
+  prepMarkup,
+  fighterMarkup,
+  controlsMarkup,
+  sync,
+  roll,
+  anatomy,
+} from './studio.js?v=2'
 const $ = (id) => document.getElementById(id)
 const ui = $('menu'),
   stage = arena($('arena'))
@@ -30,8 +45,6 @@ const modes = {
   career: ['Career', 'Win two division titles'],
   online: ['Online sparring', 'Direct peer connection'],
 }
-const palettes = ['Cobalt', 'Crimson', 'Onyx', 'Jade', 'Orchid', 'Gold'],
-  cost = [0, 0, 0, 90, 180, 300]
 const low =
   (navigator.hardwareConcurrency || 4) <= 4 ||
   (navigator.deviceMemory || 4) <= 4
@@ -47,6 +60,10 @@ const defaults = {
   mode: 'quick',
   xp: 0,
   wins: 0,
+  clock: false,
+  slot: 0,
+  slots: [null, null, null],
+  log: [],
   rank: 0,
   career: [0, 0, 0, 0, 0],
   b: base,
@@ -58,6 +75,26 @@ try {
   for (const k in cfg) if (typeof data[k] === typeof cfg[k]) cfg[k] = data[k]
   cfg.rank = clamp(Math.round(cfg.rank), 0, 4)
   cfg.b = build(cfg.b)
+  cfg.slot = clamp(Math.round(cfg.slot), 0, 2)
+  cfg.slots = Array.from({ length: 3 }, (_, i) =>
+    cfg.slots?.[i] ? build(cfg.slots[i]) : null,
+  )
+  cfg.log = Array.isArray(cfg.log)
+    ? cfg.log
+        .filter(
+          (f) =>
+            f &&
+            Object.hasOwn(modes, f.mode) &&
+            Number.isInteger(f.title) &&
+            Number.isFinite(f.points) &&
+            Number.isFinite(f.when) &&
+            ['Win', 'Loss', 'Draw'].includes(f.result) &&
+            ['Knockout', 'Body TKO', 'Tap out', 'Judges’ decision'].includes(
+              f.reason,
+            ),
+        )
+        .slice(0, 50)
+    : []
   cfg.camera = clamp(Math.round(cfg.camera), 0, 3)
   cfg.quality = clamp(Math.round(cfg.quality), 0, 3)
   cfg.level = clamp(Math.round(cfg.level), 0, 3)
@@ -103,13 +140,13 @@ let net = null,
   remote = {},
   netTime = 0,
   postFight,
-  preview,
   waitForBuild = false,
   interpolation = null
 const pressed = new Set()
 let key = ''
 function clear() {
   pressed.clear()
+  modifiers.clear()
   key = ''
   document
     .querySelectorAll('#pad button')
@@ -140,7 +177,7 @@ const btn = (doIt, label, cls = '') =>
   '<button data-do="' + doIt + '" class="' + cls + '">' + label + '</button>'
 const back = (to = 'home', label = '← Back') => btn(to, label, 'minor')
 const tag = (text) => '<div class="tag">' + text + '</div>'
-const title = (text, kicker = 'Breakfall / MMA') =>
+const title = (text, kicker = 'Technical MMA') =>
   tag(kicker) + '<h2>' + text + '</h2>'
 function select(k, label, items, value = cfg[k]) {
   return (
@@ -156,7 +193,6 @@ function select(k, label, items, value = cfg[k]) {
           i +
           '" ' +
           (i === value ? 'selected' : '') +
-          (name.endsWith(' XP') ? ' disabled' : '') +
           '>' +
           name +
           '</option>',
@@ -195,6 +231,7 @@ function toggle(k, label) {
 }
 function menu(name, content, kind = 'sheet') {
   screen = name
+  $('ring').dataset.scene = kind === 'studio' ? 'studio' : 'home'
   clear()
   ui.hidden = false
   ui.className = kind
@@ -207,24 +244,19 @@ function menu(name, content, kind = 'sheet') {
   ui.scrollTop = 0
   $('hud').hidden = $('tools').hidden = $('pad').hidden = true
 }
-function demo() {
+let draft = null,
+  matchBuild = null,
+  playerName = '',
+  menuIndex = 0
+function demo(b = cfg.b) {
   id = 0
   view = 'menu'
-  s = create('quick', build(cfg.b))
-  const [a, t] = s.people
-  a.x = -0.72
-  t.x = 0.72
-  a.yaw = 1.18
-  t.yaw = -1.22
-  t.b = build({
-    ...base,
-    height: 185,
-    skin: 2,
-    shorts: a.b.shorts === 1 ? 0 : 1,
-    gloves: a.b.gloves === 1 ? 0 : 1,
-    hair: 3,
-    muscle: 77,
-  })
+  s = create('quick', build(b))
+  const a = s.people[0]
+  a.yaw = -0.19
+  a.z = a.x = 0
+  s.people.length = 1
+  a.target = 0
   stage.reset(s)
 }
 function leave() {
@@ -236,39 +268,125 @@ function leave() {
 function home() {
   leave()
   wasOnline = false
+  draft = matchBuild = null
+  playerName = ''
+  resumeTo = ''
   demo()
+  menu('home', homeMarkup(cfg, ranks[cfg.rank], saved), 'landing')
+}
+function studio(type) {
+  const b = build(cfg.b)
+  draft = {
+    type,
+    b,
+    initial: b,
+    division: b.division,
+    tab: 0,
+    slot: cfg.slot,
+    slots: cfg.slots,
+    persist: false,
+    name: type === 'online' ? 'Online rival' : pick(names),
+    clock: type !== 'online' && cfg.clock,
+    remaining: 45,
+  }
+  demo(b)
+  view = type === 'fighter' ? 'build' : 'prep'
+  renderStudio()
+}
+function renderStudio() {
+  const custom = draft.type === 'fighter'
   menu(
-    'home',
-    tag('Mixed martial arts') +
-      '<h1>Break<em>fall</em></h1><div class="stack">' +
-      btn('start:quick', 'Quick match', 'primary') +
-      '<div class="grid">' +
-      btn('setup', 'Fight now') +
-      btn('online', 'Play online') +
-      btn('career', 'Career') +
-      btn('rank', 'Ranked') +
-      btn('fighter', 'My fighter') +
-      btn('start:spar', 'Sparring') +
-      '</div><div class="row">' +
-      back('controls', 'Controls') +
-      back('settings', 'Settings') +
-      back('full', 'Full screen') +
-      '</div></div><div class="row rank muted"><span>' +
-      ranks[cfg.rank] +
-      ' ・ ' +
-      cfg.wins +
-      (cfg.wins === 1 ? ' win' : ' wins') +
-      '</span><span class="lime">' +
-      (saved ? cfg.xp + ' XP' : 'Session only') +
-      '</span></div>',
-    'landing',
+    custom ? 'fighter' : 'prep',
+    custom ? fighterMarkup(draft) : prepMarkup(draft),
+    'studio',
+  )
+  syncPreview()
+}
+function syncPreview() {
+  sync(draft)
+  const a = s.people[0]
+  a.b = draft.b
+  a.lead = a.b.stance
+  a.appearance = draft.tab === 1
+  stage.reset(s)
+}
+function savePreset() {
+  cfg.b = build(draft.b)
+  cfg.slot = draft.slot
+  cfg.slots[cfg.slot] = cfg.b
+  save()
+}
+function ready() {
+  if (!draft || draft.type === 'fighter' || $('ready').disabled) return
+  if (draft.persist) savePreset()
+  matchBuild = draft.b
+  playerName = draft.name
+  const type = draft.type
+  draft = null
+  if (type === 'online') {
+    view = 'menu'
+    online()
+  } else start(type)
+}
+function randomBuild() {
+  draft.b = roll(draft)
+  syncPreview()
+}
+function resetBuild() {
+  draft.b = draft.initial
+  draft.division = draft.b.division
+  $('division').value = draft.division
+  syncPreview()
+}
+function records(type) {
+  const leaders = type === 'leaders'
+  let fights = cfg.log.slice()
+  if (leaders)
+    fights = fights
+      .filter((f) => f.result === 'Win')
+      .sort((a, b) => b.points - a.points)
+      .slice(0, 10)
+  menu(
+    type,
+    title(
+      leaders ? 'Leaderboards' : 'Match history',
+      'Local profile / Last 50 bouts',
+    ) +
+      '<p>' +
+      (leaders
+        ? 'Highest scoring wins on this device.'
+        : 'Most recent bouts first.') +
+      '</p><div class="recordlist">' +
+      (fights.length
+        ? fights
+            .map(
+              (f, i) =>
+                `<div><b>${leaders ? '#' + (i + 1) : f.result}</b><span>${modes[f.mode][0]} · ${titles[f.title]}<br>${new Date(f.when).toLocaleDateString()} · ${f.reason}</span><b>${f.points} pts</b></div>`,
+            )
+            .join('')
+        : '<p>Finish a ' +
+          (leaders ? 'winning ' : '') +
+          'bout to record a result.</p>') +
+      '</div>' +
+      back(),
   )
 }
+function learn() {
+  menu(
+    'learn',
+    title('How to play', 'Start here') +
+      '<p>Choose a weight class in Fight Prep. Adjust the six sliders until the indicator is green, or press T for a legal build. Space starts the bout.</p><h3>Win the exchange</h3><p>Move with WASD. In Broadcast, D moves right and A moves left. Jab with left click, then throw a right-click cross. Hold Space to protect your head or add Shift to cover your body. Hold F and click for leg and body kicks.</p><h3>Watch the silhouette</h3><p>White is healthy, yellow is worn, orange is hurt and pink is critical. Switch your lead leg with N. The yellow bar shows stamina. Repeated blocks wear down your arms.</p><h3>Ground game</h3><p>T shoots and V sprawls. From the top, click to strike or repeat G to submit. From below, tap V to escape or T after an escape attempt to reverse.</p>' +
+      btn('start:spar', 'Practice with CPU', 'primary') +
+      back() +
+      btn('controls', 'Controls', 'minor'),
+  )
+}
+
 function setup() {
   const choices = ['quick', 'stand', 'open', 'bare', 'duos', 'trios', 'spar']
   menu(
     'setup',
-    title('Fight now', 'CPU / Exhibition') +
+    title('Custom fight', 'CPU / Exhibition') +
       '<div class="grid">' +
       choices
         .map((k) =>
@@ -284,7 +402,7 @@ function setup() {
       select('rival', 'Opponent style', ['Random', ...styles]) +
       '<div class="bottom">' +
       back() +
-      btn('start:' + cfg.mode, 'Start fight', 'primary') +
+      btn('start:' + cfg.mode, 'Fight prep', 'primary') +
       '</div>',
   )
 }
@@ -334,46 +452,6 @@ function progression(type) {
       '</div>',
   )
 }
-function stats() {
-  const b = build(cfg.b)
-  $('stats').innerHTML =
-    '<b>' +
-    b.mass +
-    ' kg · ' +
-    divisions[b.division] +
-    ' · ' +
-    b.reach +
-    ' cm reach</b><div class="trait">' +
-    ['power', 'speed', 'cardio']
-      .map((k) => k + ' <strong>' + Math.round(100 * b[k]) + '</strong>')
-      .join('') +
-    '</div>'
-  preview = true
-}
-function fighter() {
-  view = 'build'
-  const b = build(cfg.b),
-    options = palettes.map((p, i) =>
-      cfg.xp >= cost[i] ? p : p + ' · ' + cost[i] + ' XP',
-    )
-  menu(
-    'fighter',
-    title('My fighter', cfg.xp + ' XP / Gear') +
-      slider('height', 'Height (cm)', 158, 205, b.height) +
-      slider('muscle', 'Muscle', 0, 100, b.muscle) +
-      slider('fat', 'Body fat index', 0, 100, b.fat) +
-      '<div id="stats"></div>' +
-      select('skin', 'Complexion', ['Light', 'Tan', 'Brown', 'Deep'], b.skin) +
-      select('hair', 'Hair', ['Shaved', 'Crop', 'Curls', 'Beard'], b.hair) +
-      select('shorts', 'Shorts', options, b.shorts) +
-      select('gloves', 'Gloves', options, b.gloves) +
-      select('style', 'Training focus', styles, b.style) +
-      '<p>Focus reduces energy use for your specialty. Finish CPU bouts to unlock colors.</p>' +
-      btn('home', 'Save fighter', 'primary'),
-    'custom',
-  )
-  stats()
-}
 function settings() {
   menu(
     'settings',
@@ -387,6 +465,7 @@ function settings() {
       select('camera', 'Camera', views) +
       slider('sensitivity', 'Camera response', 40, 160, cfg.sensitivity) +
       select('level', 'Quick match CPU', levels) +
+      toggle('clock', '45-second CPU prep timer') +
       toggle('audio', 'Fight sounds') +
       toggle('hud', 'Fight HUD') +
       toggle('touch', 'Touch controls') +
@@ -395,39 +474,10 @@ function settings() {
   )
 }
 function controlsPanel() {
-  const entries = [
-    ['W S', 'Approach / retreat'],
-    ['A D', 'Circle left / right'],
-    ['J K', 'Jab / straight'],
-    ['U I', 'Hook / uppercut'],
-    ['O', 'Feint'],
-    ['H L Y', 'Leg / body / head kick'],
-    ['T', 'Teep'],
-    ['Space', 'High guard'],
-    ['Shift + Space', 'Low guard'],
-    ['Shift', 'Duck'],
-    ['Q E', 'Slip left / right'],
-    ['R', 'Check leg kick'],
-    ['F → B', 'Catch kick, then sweep'],
-    ['X', 'Switch lead leg'],
-    ['G', 'Clinch at close range'],
-    ['B / V', 'Shoot / hold to sprawl'],
-    ['G G B', 'Clinch → underhook, lock, slam'],
-    ['J K V', 'Clinch → hook, knee, shove'],
-    ['J G V', 'Top → strike, submit, rise'],
-    ['V B', 'Bottom → escape, reverse'],
-    ['Tab', 'Switch target · lime ring is you'],
-    ['C', 'Cycle camera'],
-    ['Esc', 'Pause offline / leave online'],
-  ]
   menu(
     'controls',
-    title('Controls', 'Keyboard / Fight guide') +
-      '<div class="reference">' +
-      entries
-        .map(([k, v]) => '<div><kbd>' + k + '</kbd> ' + v + '</div>')
-        .join('') +
-      '</div><p>Close the gap before punching. Hold defenses before impact. Release guard to recover. On the ground, repeat G to submit or tap V to escape. After one escape, press B to reverse. Knockdowns recover automatically.</p>' +
+    title('Controls', 'Keyboard / Mouse') +
+      controlsMarkup() +
       back(resumeTo || 'home'),
   )
 }
@@ -452,8 +502,10 @@ function pause() {
 }
 function resume() {
   screen = 'fight'
+  $('ring').dataset.scene = 'fight'
   resumeTo = ''
   ui.hidden = true
+  document.activeElement?.blur?.()
   view = views[cfg.camera]
   clear()
   $('tools').hidden = false
@@ -475,7 +527,18 @@ function start(type, other = null) {
   if (!Object.hasOwn(modes, type)) return
   id = type === 'online' && !host ? 1 : 0
   wasOnline = type === 'online'
-  s = create(type, build(cfg.b), difficulty(type), other)
+  const player = build(matchBuild || cfg.b)
+  s = create(
+    type,
+    player,
+    type === 'career' ? cfg.career[player.division] : difficulty(type),
+    other,
+  )
+  if (playerName && !wasOnline) {
+    const same = s.people.find((p) => p.name === playerName)
+    if (same) same.name = s.people[1].name
+    s.people[1].name = playerName
+  }
   if (type !== 'rank' && type !== 'career' && !wasOnline && cfg.rival)
     s.people[1].b.style = cfg.rival - 1
   if (wasOnline && !host) guestTemplate = s
@@ -490,7 +553,18 @@ function start(type, other = null) {
 }
 
 function flash(msg, time = 0.77) {
-  $('callout').textContent = msg
+  const box = $('callout')
+  box.textContent = msg
+  box.getAnimations().forEach((a) => a.cancel())
+  box.animate(
+    [
+      { opacity: 0, transform: 'translateX(-50%) scale(.8)' },
+      { offset: 0.14, opacity: 1, transform: 'translateX(-50%) scale(1.05)' },
+      { offset: 0.68, opacity: 1, transform: 'translateX(-50%) scale(1)' },
+      { opacity: 0, transform: 'translateX(-50%) scale(1)' },
+    ],
+    { duration: time * 1000, fill: 'forwards' },
+  )
   expire = elapsed + time
 }
 function online() {
@@ -547,7 +621,7 @@ function connect(type) {
       host = isHost
       waitForBuild = true
       $('status').textContent = 'Opponent connected. Preparing fighters…'
-      if (!host) net.send({ b: cfg.b })
+      if (!host) net.send({ b: matchBuild || cfg.b })
     },
     receive(data) {
       if (waitForBuild) {
@@ -571,7 +645,7 @@ function connect(type) {
       if (screen !== 'fight') return
       if (host) {
         const input = safeInput(data)
-        remote = { keys: input.keys, key: input.key || remote.key }
+        remote = { ...input, key: input.key || remote.key }
       } else {
         const fresh = decode(data, guestTemplate)
         if (!fresh) return
@@ -619,6 +693,16 @@ function result() {
     setTimeout(() => previous.close(), 650)
     net = null
   }
+  cfg.log.unshift({
+    mode: wasOnline ? 'online' : mode,
+    when: Date.now(),
+    points: Math.round(a.points),
+    title: a.b.title,
+    result: draw ? 'Draw' : won ? 'Win' : 'Loss',
+    reason,
+  })
+  cfg.log.length = Math.min(cfg.log.length, 50)
+  save()
   let summary = ''
   if (!wasOnline && mode !== 'spar') {
     const gain = won ? 35 : draw ? 15 : 8
@@ -630,9 +714,9 @@ function result() {
       cfg.career[a.b.division] = Math.min(3, cfg.career[a.b.division] + 1)
     save()
     summary =
-      '+' +
-      gain +
-      ' XP · ' +
+      'Level ' +
+      (1 + Math.floor(cfg.xp / 100)) +
+      ' · ' +
       ranks[cfg.rank] +
       (mode === 'career'
         ? ' · ' + cfg.career[a.b.division] + '/3 title wins'
@@ -669,38 +753,57 @@ function updateHUD() {
     const box = $(slot)
     if (!box.children.length)
       box.innerHTML =
-        '<div class="row"><strong></strong><small></small></div><div class="bar"><i></i></div><div class="bar"><i style="background:#cefb49"></i></div><div></div>'
-    const [name, hp, st, info] = box.children
+        anatomy +
+        '<div class="row"><strong></strong><small></small></div><div class="bar"><i></i></div><div class="bar"><i style="background:#ffdf39"></i></div><div></div>'
+    const [body, name, hp, st, info] = box.children
     name.firstChild.textContent = f.id === id ? 'You' : f.name
-    name.lastChild.textContent = styles[f.b.style] + ' · ' + f.b.mass + ' KG'
+    name.lastChild.textContent =
+      (f.id === id ? titles[f.b.title] : styles[f.b.style]) +
+      ' · ' +
+      f.b.lbs +
+      ' lb'
     hp.firstChild.style.transform =
       'scaleX(' + Math.min(f.head, f.body) / 100 + ')'
     st.firstChild.style.transform = 'scaleX(' + f.stamina / 100 + ')'
+    const health = [f.head, f.body, ...f.arms, ...f.legs]
+    for (let i = 0; i < 6; i++) {
+      const n = health[i]
+      body.children[i].style.fill =
+        n > 75 ? '#f1faf9' : n > 50 ? '#ffdf37' : n > 25 ? '#ff8e42' : '#ff164f'
+    }
+    body.setAttribute(
+      'aria-label',
+      ['Head', 'Body', 'Left arm', 'Right arm', 'Left leg', 'Right leg']
+        .map((k, i) => k + ' ' + Math.round(health[i]))
+        .join(', '),
+    )
     info.textContent = f.ko
       ? 'Out'
       : f.down
         ? 'Recovering'
         : f.danger
           ? 'Tap risk ' + Math.round(f.danger) + '%'
-          : 'Head ' +
-            Math.ceil(f.head) +
-            ' · Body ' +
-            Math.ceil(f.body) +
-            ' · ' +
-            (f.lead ? 'R' : 'L') +
-            ' leg ' +
-            Math.ceil(f.legs[f.lead])
+          : (f.lead ? 'Southpaw' : 'Orthodox') +
+            ' · STA ' +
+            Math.round(f.stamina)
   }
   const secs = Math.ceil(s.time)
   $('timer').textContent =
     Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')
   const messages = {
     clinch:
-      'J Hook · K Knee · ' +
-      (a.grip === 2 ? 'B Slam' : a.grip ? 'G Body lock' : 'G Underhook') +
+      'Click Hook / Knee · ' +
+      (a.grip === 2 ? 'T Slam' : a.grip ? 'G Body lock' : 'G Underhook') +
       ' · V Shove',
-    bottom: 'V Escape · B Reverse · Space Guard',
+    bottom: 'V Escape · T Reverse · Space Guard',
+    top: 'Click Strike · G Submit · V Rise',
+    catch: 'T Sweep',
+    caught: 'V Escape',
+  }
+  const touch = {
+    clinch: 'J Hook · K Knee · G Grip · B Slam · V Shove',
     top: 'J Strike · G Submit · V Rise',
+    bottom: 'V Escape · B Reverse',
     catch: 'B Sweep',
     caught: 'V Escape',
   }
@@ -708,14 +811,13 @@ function updateHUD() {
     ? 'Teammates still fighting'
     : a.down
       ? 'Recovering…'
-      : messages[a.mode] ||
-        (a.legs[a.lead] < 42
-          ? 'X Switch stance · Lead leg injured'
-          : cfg.touch
-            ? 'J Jab · K Cross · G Clinch · B Shoot · V Sprawl'
-            : s.mode === 'stand'
-              ? 'WASD Move · J K U I Punch · H L Y T Kick · Space Guard'
-              : 'WASD Move · J K Punch · H L Y Kick · Space Guard · G Clinch · B Shoot')
+      : cfg.touch
+        ? touch[a.mode] || 'J Jab · K Cross · G Clinch · B Shoot · V Sprawl'
+        : messages[a.mode] ||
+          (a.legs[a.lead] < 42
+            ? 'N Switch stance · Lead leg injured'
+            : 'WASD Move · Click Punch · F / R + Click Kick · Space Block' +
+              (s.mode === 'stand' ? '' : ' · G Clinch · T Shoot'))
 }
 function camera() {
   cfg.camera = (cfg.camera + 1) % views.length
@@ -766,9 +868,29 @@ $('pad').innerHTML = pad
       '</div>',
   )
   .join('')
+const modifiers = new Set()
+const mapping = {
+  q: 'u',
+  e: 'i',
+  h: 'r',
+  y: 'f',
+  z: 'q',
+  x: 'e',
+  t: 'b',
+  n: 'x',
+  b: 'emote',
+  1: 'h',
+  2: 'l',
+  3: 'y',
+  4: 't',
+}
 function input(k) {
   if (held.includes(k)) pressed.add(k)
-  else if (Object.hasOwn(controls, k) || k === 'tab') key = k
+  if (Object.hasOwn(controls, k) || k === 'tab' || k === 'emote' || k === 'v')
+    key = k
+}
+function localInput() {
+  return { keys: [...pressed], key, yaw: stage.heading() }
 }
 $('pad').addEventListener('pointerdown', (e) => {
   const k = e.target.dataset.key
@@ -782,29 +904,109 @@ $('pad').addEventListener('lostpointercapture', (e) => {
   pressed.delete(e.target.dataset.key)
   e.target.classList.remove('active')
 })
+$('ring').addEventListener('contextmenu', (e) => {
+  if (screen === 'fight') e.preventDefault()
+})
+$('ring').addEventListener('pointerdown', (e) => {
+  if (
+    screen !== 'fight' ||
+    e.pointerType === 'touch' ||
+    e.target.closest('button') ||
+    e.button > 2
+  )
+    return
+  e.preventDefault()
+  const basic = s.people[id].mode !== 'free'
+  const pair = basic
+    ? 'jk'
+    : modifiers.has('f')
+      ? 'hl'
+      : modifiers.has('r')
+        ? 'yt'
+        : e.shiftKey
+          ? 'ui'
+          : 'jk'
+  input(e.button === 1 ? 'o' : pair[e.button === 2 ? 1 : 0])
+})
+function pageKey(e, k) {
+  if (
+    e.target.closest('input:not([type=range]),select,textarea') &&
+    k !== 'escape' &&
+    screen !== 'prep'
+  )
+    return
+  if (k === 'escape') {
+    if (screen === 'replay') endReplay()
+    else if (screen === 'pause') resume()
+    else if (resumeTo === 'pause') {
+      screen = 'fight'
+      pause()
+    } else if (screen !== 'home') home()
+    return
+  }
+  if (
+    !resumeTo &&
+    ['home', ...pages].includes(screen) &&
+    ['q', 'e'].includes(k)
+  ) {
+    e.preventDefault()
+    const tabs = ['home', ...pages],
+      n =
+        (tabs.indexOf(screen) + (k === 'e' ? 1 : -1) + tabs.length) %
+        tabs.length
+    const next = tabs[n]
+    if (next === 'home') home()
+    else if (next === 'settings') settings()
+    else if (next === 'controls') controlsPanel()
+    else records(next)
+  } else if (screen === 'home') {
+    const rows = [...ui.querySelectorAll('.modes button')]
+    if (k === 'arrowdown' || k === 'arrowup') {
+      e.preventDefault()
+      menuIndex =
+        (menuIndex + (k === 'arrowdown' ? 1 : -1) + rows.length) % rows.length
+      rows[menuIndex].focus()
+    } else if (k === 'enter' && !e.target.closest('button,a')) {
+      e.preventDefault()
+      rows[menuIndex].click()
+    } else if (k === 'b') s.people[0].emote = 1.2
+  } else if (screen === 'prep') {
+    if (!['a', 'd', 'r', 't', ' '].includes(k)) return
+    e.preventDefault()
+    if (k === 'r') resetBuild()
+    else if (k === 't') randomBuild()
+    else if (k === ' ') ready()
+    else {
+      const field =
+        ui.querySelector('input[type=range]:focus') ||
+        ui.querySelector('input[type=range]')
+      field.focus()
+      if (k === 'a') field.stepDown()
+      else field.stepUp()
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  }
+}
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase()
-  if (screen === 'replay' && k === 'escape') {
-    endReplay()
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (screen !== 'fight') {
+    if (!e.repeat || k === 'a' || k === 'd') pageKey(e, k)
     return
   }
-  if (screen === 'pause' && k === 'escape') {
-    resume()
-    return
-  }
-  if (screen !== 'fight') return
-  if (
-    held.includes(k) ||
-    Object.hasOwn(controls, k) ||
-    ['tab', 'escape', 'c'].includes(k)
-  )
-    e.preventDefault()
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+  if (['tab', ' ', 'escape', 'shift'].includes(k)) e.preventDefault()
+  if (e.repeat) return
   if (k === 'escape') pause()
   else if (k === 'c') camera()
-  else input(k)
+  else if (k === 'f' || k === 'r') modifiers.add(k)
+  else if (!['u', 'i', 'l'].includes(k)) input(mapping[k] || k)
 })
-window.addEventListener('keyup', (e) => pressed.delete(e.key.toLowerCase()))
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase()
+  if (k === 'r' || k === 'f') modifiers.delete(k)
+  else pressed.delete(mapping[k] || k)
+})
+
 window.addEventListener('blur', () => {
   clear()
   if (screen === 'fight' && !net) pause()
@@ -812,15 +1014,22 @@ window.addEventListener('blur', () => {
 window.addEventListener('resize', () => stage.resize())
 document.addEventListener('fullscreenchange', () => stage.resize())
 document.addEventListener('input', (e) => {
+  if (draft && ['fighter', 'prep'].includes(screen)) {
+    const el = e.target
+    if (el.dataset.part) draft.b[el.dataset.part] = Number(el.value)
+    else if (el.id === 'slot') draft.slot = Number(el.value)
+    else if (el.id === 'saveBuild') draft.persist = el.checked
+    else if (el.id === 'division') draft.division = Number(el.value)
+    else return
+    syncPreview()
+    return
+  }
   const k = e.target.dataset.k
   if (!k) return
   const value =
     e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value)
   if (e.target.type === 'range') e.target.previousElementSibling.value = value
-  if (screen === 'fighter') {
-    cfg.b[k] = value
-    stats()
-  } else cfg[k] = value
+  cfg[k] = value
   if (k === 'quality') stage.configure(value)
   save()
 })
@@ -841,18 +1050,34 @@ document.addEventListener('click', (e) => {
   if (act === 'home') {
     resumeTo = ''
     home()
-  } else if (act === 'start') start(value)
+  } else if (act === 'start') studio(value)
+  else if (act === 'random') randomBuild()
+  else if (act === 'ready') ready()
+  else if (act === 'category') {
+    draft.tab = Number(value)
+    renderStudio()
+  } else if (act === 'loadSlot') {
+    draft.b = build(cfg.slots[draft.slot])
+    syncPreview()
+  } else if (act === 'saveSlot') {
+    savePreset()
+    home()
+  } else if (act === 'learn') learn()
+  else if (act === 'log' || act === 'leaders') records(act)
+  else if (act === 'emote') s.people[0].emote = 1.2
   else if (act === 'setup') setup()
   else if (act === 'mode') {
     cfg.mode = value
     save()
     setup()
   } else if (act === 'career' || act === 'rank') progression(act)
-  else if (act === 'fighter') fighter()
+  else if (act === 'fighter') studio('fighter')
   else if (act === 'settings') settings()
   else if (act === 'controls') controlsPanel()
-  else if (act === 'online') online()
-  else if (['queue', 'join', 'room'].includes(act)) connect(act)
+  else if (act === 'online') {
+    if (screen === 'home') studio('online')
+    else online()
+  } else if (['queue', 'join', 'room'].includes(act)) connect(act)
   else if (act === 'copy') {
     const field = $('link')
     field.select()
@@ -878,6 +1103,7 @@ document.addEventListener('click', (e) => {
     else target.textContent = 'Use F11'
   } else if (act === 'replay') {
     screen = 'replay'
+    $('ring').dataset.scene = 'fight'
     ui.hidden = true
     view = 'Corner'
     playhead = 0
@@ -905,7 +1131,7 @@ function play(dt, now) {
   if (!net || host) {
     acc = Math.min(0.15, acc + dt)
     while (acc >= 1 / 60 && !s.end) {
-      const inputs = { [id]: { keys: [...pressed], key } }
+      const inputs = { [id]: localInput() }
       if (net) inputs[1] = remote
       step(s, inputs)
       key = ''
@@ -914,7 +1140,7 @@ function play(dt, now) {
     }
   }
   if (net && (netTime >= 0.05 || (!host && key))) {
-    net.send(host ? snapshot(s) : { keys: [...pressed], key })
+    net.send(host ? snapshot(s) : localInput())
     netTime = 0
     if (!host) key = ''
   }
@@ -941,7 +1167,7 @@ function frame(now) {
       1 /
         (screen === 'fight' || screen === 'replay'
           ? 62
-          : screen === 'home' || screen === 'fighter'
+          : ['home', 'fighter', 'prep'].includes(screen)
             ? 26
             : 10)
   ) {
@@ -958,12 +1184,19 @@ function frame(now) {
     )
     if (current) s = current
     else endReplay()
-  } else if (view === 'menu' || view === 'build') {
+  } else if (['menu', 'build', 'prep'].includes(view)) {
     s.elapsed += dt
-    if (preview && screen === 'fighter') {
-      s.people[0].b = build(cfg.b)
-      stage.reset(s)
-      preview = false
+    s.people[0].emote = Math.max(0, s.people[0].emote - dt)
+    if (screen === 'prep' && draft.clock) {
+      draft.remaining = Math.max(0, draft.remaining - dt)
+      $('clock').textContent =
+        '0:' + String(Math.ceil(draft.remaining)).padStart(2, '0')
+      if (!draft.remaining) {
+        if ($('ready').disabled) {
+          draft.clock = false
+          $('clock').textContent = 'Adjust'
+        } else ready()
+      }
     }
   }
   stage.draw(s, id, view, screen === 'pause' ? 0 : dt, cfg.sensitivity / 100)

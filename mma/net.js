@@ -1,9 +1,10 @@
-import { build, controls, held, moves } from './fight.js'
-const prefix = 'aaroncloud-breakfall-v1-',
+import { build, controls, held, moves } from './fight.js?v=2'
+const prefix = 'aaroncloud-breakfall-v2-',
   queue = prefix + 'queue'
-const validKey = new Set([...Object.keys(controls), 'tab'])
+const validKey = new Set([...Object.keys(controls), 'tab', 'emote', 'v'])
 export function safeInput(data) {
   return {
+    ...(Number.isFinite(data?.yaw) ? { yaw: data.yaw } : {}),
     keys: Array.isArray(data?.keys)
       ? held.filter((k) => data.keys.includes(k))
       : [],
@@ -24,12 +25,21 @@ export function decode(data, template) {
     const remote = data.people[p.id]
     if (
       !remote ||
+      !Array.isArray(remote.arms) ||
+      remote.arms.length !== 2 ||
+      !remote.arms.every(Number.isFinite) ||
       !Array.isArray(remote.legs) ||
       remote.legs.length !== 2 ||
       !remote.legs.every(Number.isFinite)
     )
       return
-    const f = { ...p, b: build(remote.b), legs: remote.legs, ko: !!remote.ko }
+    const f = {
+      ...p,
+      b: build(remote.b),
+      arms: remote.arms,
+      legs: remote.legs,
+      ko: !!remote.ko,
+    }
     for (const [k, v] of Object.entries(p))
       if (typeof v === 'number' && !['id', 'team', 'target'].includes(k)) {
         if (!Number.isFinite(remote[k]) || Math.abs(remote[k]) > 1e5) return

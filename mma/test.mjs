@@ -48,7 +48,7 @@ check.equal(a.grip, 2)
 press('b')
 check.equal(a.mode, 'top')
 press('j')
-check.ok(b.head < 82)
+check.ok(b.head < 94)
 press('g')
 press('g')
 press('g')
@@ -128,3 +128,60 @@ check.deepEqual(safeInput({ keys: ['f', 'xx'], key: 'unknown' }), {
   key: '',
 })
 console.log('all passed')
+
+// Both guard heights recover just under the normal resting rate.
+for (const guard of [[' '], [' ', 'shift']]) {
+  reset()
+  a.stamina = b.stamina = 16
+  press('', 60, guard)
+  const recovery = (b.stamina - 16) / (a.stamina - 16)
+  check.ok(Math.abs(recovery - 0.94) < 1e-6)
+}
+reset()
+press('j', 36, [' '])
+check.ok(b.arms[1] < 100 && b.arms[0] === 100)
+press('k', 36, [' '])
+check.ok(b.arms[0] < 100)
+const replay = snapshot(s)
+b.arms[0] = 0
+check.notEqual(replay.people[1].arms[0], b.arms[0])
+reset()
+press('j')
+const clean = 100 - b.head
+check.ok(clean > 2 && clean < 4)
+reset()
+a.arms[0] = 10
+press('j')
+check.ok(100 - b.head < clean * 0.7)
+reset()
+press('h')
+check.ok(b.legs[0] < 100 && b.legs[1] === 100)
+press('', 45, [], 'x')
+press('h')
+check.ok(b.legs[1] < 100)
+reset()
+press('j', 12, [], 'k')
+check.ok(s.events.some((e) => e.msg === 'Counter'))
+for (const flip of [1, -1]) {
+  for (const [key, x, z] of [
+    ['a', -1, 0],
+    ['d', 1, 0],
+    ['w', 0, -1],
+    ['s', 0, 1],
+  ]) {
+    reset()
+    a.x = -flip * 1.8
+    b.x = flip * 1.8
+    a.yaw = (flip * Math.PI) / 2
+    const before = a.x
+    for (let i = 0; i < 6; i++) step(s, [{ keys: [key], yaw: Math.PI }, {}])
+    check.ok((a.x - before) * x + a.z * z > 0)
+    check.ok(Math.abs((a.x - before) * z - a.z * x) < 1e-6)
+  }
+}
+check.equal(safeInput({ yaw: -1, keys: ['v'], key: 'v' }).yaw, -1)
+check.equal(safeInput({ yaw: Infinity }).yaw, undefined)
+check.ok(build({ arms: 10 }).reach > build().reach)
+check.ok(build({ legs: 9 }).kickReach > build().kickReach)
+check.ok(build({ shoulders: 8 }).mass > build().mass)
+console.log('Guard, limb, build, counter and camera checks passed')

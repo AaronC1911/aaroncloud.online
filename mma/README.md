@@ -2,14 +2,19 @@
 
 Launch [Breakfall](../mma.html) through GitHub Pages or any static HTTP server serving the root of this repository. Use a current WebGL-enabled browser. In Node.js 22.12 or later, run `node mma/test.mjs` from the root for the combat and CPU simulation checks.
 
-Breakfall is an original browser MMA game. Its controls, fighter art, animation, arena, menus, balance and rules were designed for this site. The [Roblox listing and trailer](https://www.roblox.com/games/100580661895757/Technical-Ragdoll-MMA) describe the sport, composition-based fighters and mode categories that informed the brief. [Community coverage](https://www.destructoid.com/technical-ragdoll-mma-codes/) discusses cosmetic rewards. This game has no Roblox account, currency, code redemption or season integration.
+The Technical MMA menu and weigh-in layouts adapt two screenshots provided by the site owner. Breakfall runs its own fighting simulation and has no Roblox account integration or purchases.
 
-## Playing
+## Controls and sources
 
-Open **Controls** for the keyboard reference. Walk forward with W until you are within reach. Start with J and K, then step away with S to recover. White shows the lower of head and body health. Lime shows stamina. Guard before impact. Ground escapes and submission attempts build over several presses. In teams, your fighter has a lime ring. Blue marks teammates and red marks opponents. Use Tab to switch targets. Switch cameras with C.
+The [official listing](https://www.roblox.com/games/100580661895757/Technical-Ragdoll-MMA) describes the fighting systems but does not list every key. A [community gameplay guide](https://www.technical--ragdoll--mma.wiki/en/builds/technical-ragdoll-mma-best-builds) reports left click for jab, right click for cross, Q for lead hook and Space for guard. The [block guide](https://www.technical--ragdoll--mma.wiki/en/mechanics/technical-ragdoll-mma-block) also reports Space. Menu shortcuts follow the screenshots. Other combat bindings are browser defaults. Open **Controls** for the complete mappings.
+
+- **Fight Now** opens Fight Prep. Use T for an on-weight build, R to reset and Space to start. A/D adjusts the selected slider. The midweight interval is taken from the supplied image. Other division limits are browser tuning values. Choose **Save build** to keep a weigh-in for future matches.
+- **WASD** follows the camera. In Broadcast use A and D to close or widen the gap. Hold Shift, F or R during a click to change strikes. Space guards high and Shift + Space guards low. Tap V repeatedly to escape from underneath. Switch stance with N and camera with C.
+- The white bar tracks the lower of head and body health. Yellow shows stamina. The six body regions change from white to yellow, orange and pink as damage builds. Blocking recovers stamina at 94% of the resting rate when stationary. Hits on the guard damage individual arms.
+- In teams, your fighter has a lime ring. Blue marks teammates and red marks opponents. Tab changes targets.
 
 - Fight Now and Quick Match use two-minute single rounds. The judges score damage, takedowns and knockdowns. Teams fight simultaneously with CPU partners. A team wins early by eliminating all opponents.
-- CPU sparring lasts up to three minutes. Sparring and online play award no progression. Ranked uses local CPU opponents. Career requires three wins in each of two different weight classes. Changing the build changes the division. Finishing eligible fights earns XP that unlocks gear colors. Browser storage holds all progress on that device.
+- CPU sparring lasts up to three minutes. Sparring and online play award no progression. Ranked uses local CPU opponents. Career requires three wins in each of two different weight classes. Changing the build changes the division. All cosmetics are free. Three presets, profile level, the last 50 results and a local leaderboard are stored in the browser.
 - Training focus lowers stamina costs for selected moves. Height, muscle and fat affect the build. Weight classes, ratings and damage are game tuning values.
 - The simulation uses fixed steps, momentum and joint constraints for falls. Strikes use timed reach, facing and defense checks. Standing poses use inverse kinematics. Grappling uses paired animations. Replay uses a short buffer of recent states.
 - Low reduces resolution and effects and omits spectators and shadow maps. Medium adds spectators. High and Ultra enable shadow maps and, on WebGL 2, multisampling. Performance varies by GPU.
@@ -28,4 +33,4 @@ Only choosing an online connection starts [PeerJS](https://peerjs.com/docs/). Th
 
 ## Dependencies
 
-Three.js 0.160.1 and PeerJS 1.5.5 are bundled under `lib/` with their MIT licenses. Barlow is loaded from the existing racing assets under the [OFL](../racing/OFL.txt).
+Three.js 0.160.1 and PeerJS 1.5.5 are bundled under `lib/` with their MIT licenses. The bundled Barlow Condensed 800 Latin webfont is from @fontsource/barlow-condensed 5.2.6. The existing Barlow file comes from the racing assets. Both use the [SIL Open Font License](../racing/OFL.txt).
