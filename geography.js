@@ -703,7 +703,7 @@
   // JetPunk's featured "Countries of the World Quiz" uses these exact 196 answer names.
   // Natural Earth uses a few shorter/different labels; aliases below map its features to JetPunk's names.
   function normalizeCountryKey(value) {
-    return String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
   }
 
   const JETPUNK_COUNTRY_BY_KEY = new Map();
