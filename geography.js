@@ -489,6 +489,264 @@
     oceania: { label: 'Oceania', continent: 'oceania' }
   };
 
+  const JETPUNK_COUNTRIES_BY_REGION = {
+  "europe": [
+    "Albania",
+    "Andorra",
+    "Austria",
+    "Belarus",
+    "Belgium",
+    "Bosnia and Herzegovina",
+    "Bulgaria",
+    "Croatia",
+    "Czech Republic",
+    "Denmark",
+    "Estonia",
+    "Finland",
+    "France",
+    "Germany",
+    "Greece",
+    "Hungary",
+    "Iceland",
+    "Ireland",
+    "Italy",
+    "Kosovo",
+    "Latvia",
+    "Liechtenstein",
+    "Lithuania",
+    "Luxembourg",
+    "Malta",
+    "Moldova",
+    "Monaco",
+    "Montenegro",
+    "Netherlands",
+    "North Macedonia",
+    "Norway",
+    "Poland",
+    "Portugal",
+    "Romania",
+    "Russia",
+    "San Marino",
+    "Serbia",
+    "Slovakia",
+    "Slovenia",
+    "Spain",
+    "Sweden",
+    "Switzerland",
+    "Ukraine",
+    "United Kingdom",
+    "Vatican City"
+  ],
+  "asia": [
+    "Afghanistan",
+    "Armenia",
+    "Azerbaijan",
+    "Bahrain",
+    "Bangladesh",
+    "Bhutan",
+    "Brunei",
+    "Cambodia",
+    "China",
+    "Cyprus",
+    "East Timor",
+    "Georgia",
+    "India",
+    "Indonesia",
+    "Iran",
+    "Iraq",
+    "Israel",
+    "Japan",
+    "Jordan",
+    "Kazakhstan",
+    "Kuwait",
+    "Kyrgyzstan",
+    "Laos",
+    "Lebanon",
+    "Malaysia",
+    "Maldives",
+    "Mongolia",
+    "Myanmar",
+    "Nepal",
+    "North Korea",
+    "Oman",
+    "Pakistan",
+    "Philippines",
+    "Qatar",
+    "Saudi Arabia",
+    "Singapore",
+    "South Korea",
+    "Sri Lanka",
+    "Syria",
+    "Taiwan",
+    "Tajikistan",
+    "Thailand",
+    "Turkey",
+    "Turkmenistan",
+    "United Arab Emirates",
+    "Uzbekistan",
+    "Vietnam",
+    "Yemen"
+  ],
+  "africa": [
+    "Algeria",
+    "Angola",
+    "Benin",
+    "Botswana",
+    "Burkina Faso",
+    "Burundi",
+    "Cameroon",
+    "Cape Verde",
+    "Central African Republic",
+    "Chad",
+    "Comoros",
+    "Democratic Republic of the Congo",
+    "Djibouti",
+    "Egypt",
+    "Equatorial Guinea",
+    "Eritrea",
+    "Eswatini",
+    "Ethiopia",
+    "Gabon",
+    "Gambia",
+    "Ghana",
+    "Guinea",
+    "Guinea-Bissau",
+    "Ivory Coast",
+    "Kenya",
+    "Lesotho",
+    "Liberia",
+    "Libya",
+    "Madagascar",
+    "Malawi",
+    "Mali",
+    "Mauritania",
+    "Mauritius",
+    "Morocco",
+    "Mozambique",
+    "Namibia",
+    "Niger",
+    "Nigeria",
+    "Republic of the Congo",
+    "Rwanda",
+    "São Tomé and Príncipe",
+    "Senegal",
+    "Seychelles",
+    "Sierra Leone",
+    "Somalia",
+    "South Africa",
+    "South Sudan",
+    "Sudan",
+    "Tanzania",
+    "Togo",
+    "Tunisia",
+    "Uganda",
+    "Zambia",
+    "Zimbabwe"
+  ],
+  "northAmerica": [
+    "Antigua and Barbuda",
+    "Bahamas",
+    "Barbados",
+    "Belize",
+    "Canada",
+    "Costa Rica",
+    "Cuba",
+    "Dominica",
+    "Dominican Republic",
+    "El Salvador",
+    "Grenada",
+    "Guatemala",
+    "Haiti",
+    "Honduras",
+    "Jamaica",
+    "Mexico",
+    "Nicaragua",
+    "Panama",
+    "Saint Kitts and Nevis",
+    "Saint Lucia",
+    "Saint Vincent and the Grenadines",
+    "Trinidad and Tobago",
+    "United States"
+  ],
+  "southAmerica": [
+    "Argentina",
+    "Bolivia",
+    "Brazil",
+    "Chile",
+    "Colombia",
+    "Ecuador",
+    "Guyana",
+    "Paraguay",
+    "Peru",
+    "Suriname",
+    "Uruguay",
+    "Venezuela"
+  ],
+  "oceania": [
+    "Australia",
+    "Federated States of Micronesia",
+    "Fiji",
+    "Kiribati",
+    "Marshall Islands",
+    "Nauru",
+    "New Zealand",
+    "Palau",
+    "Papua New Guinea",
+    "Samoa",
+    "Solomon Islands",
+    "Tonga",
+    "Tuvalu",
+    "Vanuatu"
+  ]
+};
+
+  // JetPunk's featured "Countries of the World Quiz" uses these exact 196 answer names.
+  // Natural Earth uses a few shorter/different labels; aliases below map its features to JetPunk's names.
+  function normalizeCountryKey(value) {
+    return String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  const JETPUNK_COUNTRY_BY_KEY = new Map();
+  const JETPUNK_REGION_BY_KEY = new Map();
+  Object.entries(JETPUNK_COUNTRIES_BY_REGION).forEach(([regionKey, names]) => {
+    names.forEach((name) => {
+      const key = normalizeCountryKey(name);
+      JETPUNK_COUNTRY_BY_KEY.set(key, name);
+      JETPUNK_REGION_BY_KEY.set(key, regionKey);
+    });
+  });
+
+  const NATURAL_EARTH_NAME_OVERRIDES = {
+    bosniaandherz: 'Bosnia and Herzegovina',
+    czechia: 'Czech Republic',
+    macedonia: 'North Macedonia',
+    centralafricanrep: 'Central African Republic',
+    demrepcongo: 'Democratic Republic of the Congo',
+    congo: 'Republic of the Congo',
+    eqguinea: 'Equatorial Guinea',
+    ssudan: 'South Sudan',
+    antiguaandbarb: 'Antigua and Barbuda',
+    dominicanrep: 'Dominican Republic',
+    stkittsandnevis: 'Saint Kitts and Nevis',
+    stvinandgren: 'Saint Vincent and the Grenadines',
+    unitedstatesofamerica: 'United States',
+    marshallis: 'Marshall Islands',
+    solomonis: 'Solomon Islands',
+    micronesia: 'Federated States of Micronesia',
+    vatican: 'Vatican City',
+    timorleste: 'East Timor',
+    caboverde: 'Cape Verde',
+    cotedivoire: 'Ivory Coast'
+  };
+
+  function getJetPunkCountryName(rawName) {
+    const key = normalizeCountryKey(rawName);
+    return NATURAL_EARTH_NAME_OVERRIDES[key] || JETPUNK_COUNTRY_BY_KEY.get(key) || '';
+  }
+
+  const JETPUNK_COUNTRY_COUNT = Object.values(JETPUNK_COUNTRIES_BY_REGION).reduce((total, names) => total + names.length, 0);
+
+
   const NAME_CONTINENT_FALLBACK = {
     'Kosovo': 'europe',
     'Somaliland': 'africa',
@@ -594,12 +852,16 @@
   }
 
   function decorateFeature(feature) {
-    const id = normalizeId(feature.id);
-    const name = readFeatureName(feature, id);
-    const continent = getFeatureContinent(feature, id, name);
+    const rawName = feature && feature.properties ? feature.properties.name : '';
+    const name = getJetPunkCountryName(rawName);
+    const numericId = normalizeId(feature && feature.id);
+    const stableId = numericId && numericId !== '000'
+      ? numericId
+      : `name-${normalizeCountryKey(name || rawName)}`;
+    const continent = JETPUNK_REGION_BY_KEY.get(normalizeCountryKey(name)) || '';
     return Object.assign({}, feature, {
-      __geoId: id,
-      __geoName: name,
+      __geoId: stableId,
+      __geoName: name || String(rawName || 'Unknown country'),
       __geoContinent: continent
     });
   }
@@ -789,6 +1051,44 @@
     if (els.mapTooltip) els.mapTooltip.hidden = true;
   }
 
+  function coordinateWithinBounds(coordinate, bounds) {
+    if (!bounds || !bounds[0] || !bounds[1]) return true;
+    const longitude = coordinate[0];
+    const latitude = coordinate[1];
+    const west = bounds[0][0];
+    const south = bounds[0][1];
+    const east = bounds[1][0];
+    const north = bounds[1][1];
+    const longitudeInside = west <= east
+      ? longitude >= west && longitude <= east
+      : longitude >= west || longitude <= east;
+    return longitudeInside && latitude >= south && latitude <= north;
+  }
+
+  // Hit-test in geographic coordinates, not SVG paint order. This prevents a neighboring
+  // country's outline or a transparent stroke from stealing clicks near small borders.
+  function findCountryAtPointer(event) {
+    if (!mapProjection || !d3Ref || !els.map) return null;
+    const pointer = d3Ref.pointer(event, els.map);
+    const transform = d3Ref.zoomTransform(els.map);
+    const mapPoint = transform.invert(pointer);
+    const coordinate = mapProjection.invert(mapPoint);
+    if (!coordinate || !Number.isFinite(coordinate[0]) || !Number.isFinite(coordinate[1])) return null;
+
+    let bestFeature = null;
+    let bestArea = Infinity;
+    currentFeatures.forEach((feature) => {
+      if (!coordinateWithinBounds(coordinate, feature.__geoBounds)) return;
+      if (!d3Ref.geoContains(feature, coordinate)) return;
+      const area = feature.__geoArea || Math.abs(d3Ref.geoArea(feature));
+      if (area < bestArea) {
+        bestArea = area;
+        bestFeature = feature;
+      }
+    });
+    return bestFeature;
+  }
+
   function attachCountryEvents(selection) {
     selection
       .on('mouseenter', function (event, feature) {
@@ -940,7 +1240,7 @@
   function renderMap() {
     if (!d3Ref || !mapSvg || !currentFeatures.length) {
       if (currentFeatures && currentFeatures.length === 0 && allFeatures.length) {
-        showDiagnostic(`No countries were matched to ${REGIONS[currentRegion].label}. The world map data loaded, but this region has no matching ISO codes.`);
+        showDiagnostic(`No countries were matched to ${REGIONS[currentRegion].label}. The 196-country list loaded, but this region has no matching geometries.`);
       }
       return;
     }
@@ -971,7 +1271,8 @@
       .attr('tabindex', 0)
       .attr('aria-label', (feature) => feature.__geoName)
       .attr('vector-effect', 'non-scaling-stroke');
-    attachCountryEvents(visibleCountries);
+
+    // Keyboard selection remains available on every country outline.
     visibleCountries.on('keydown', function (event, feature) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
@@ -979,19 +1280,14 @@
       }
     });
 
-    const hitAreas = countryLayer.selectAll('path.country-hit')
-      .data(currentFeatures, (feature) => feature.__geoId)
-      .join('path')
-      .attr('class', 'country-hit')
-      .attr('d', mapPath)
-      .attr('aria-hidden', 'true');
-    attachCountryEvents(hitAreas);
-
+    // Tiny and very narrow countries receive a visible, directly clickable locator.
+    // This is particularly useful for enclaves such as Monaco, San Marino and Vatican City.
     const smallCountries = currentFeatures.filter((feature) => {
       const bounds = mapPath.bounds(feature);
       const width = Math.abs(bounds[1][0] - bounds[0][0]);
       const height = Math.abs(bounds[1][1] - bounds[0][1]);
-      return Number.isFinite(width) && Number.isFinite(height) && (width < 5 || height < 4);
+      return Number.isFinite(width) && Number.isFinite(height)
+        && (width < 8 || height < 6 || feature.__geoArea < 0.00015);
     });
     const markers = countryLayer.selectAll('circle.country-marker')
       .data(smallCountries, (feature) => feature.__geoId)
@@ -999,18 +1295,42 @@
       .attr('class', 'country-marker')
       .attr('cx', (feature) => mapPath.centroid(feature)[0])
       .attr('cy', (feature) => mapPath.centroid(feature)[1])
-      .attr('r', 3.2)
-      .attr('aria-hidden', 'true');
+      .attr('r', 4.4)
+      .attr('role', 'button')
+      .attr('tabindex', 0)
+      .attr('aria-label', (feature) => `Select ${feature.__geoName}`);
     attachCountryEvents(markers);
+    markers.on('keydown', function (event, feature) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        handleCountryClick(feature);
+      }
+    });
 
     zoomBehavior = d3Ref.zoom()
-      .scaleExtent([1, 10])
+      .scaleExtent([1, 16])
       .translateExtent([[0, 0], [mapWidth, mapHeight]])
       .extent([[0, 0], [mapWidth, mapHeight]])
       .on('zoom', (event) => {
         if (mapRoot) mapRoot.attr('transform', event.transform);
       });
     mapSvg.call(zoomBehavior).on('dblclick.zoom', null);
+
+    // Hover and click resolve the actual geographic polygon under the pointer. Markers
+    // stop propagation and select their own country directly.
+    mapSvg
+      .on('pointermove.country-hit-test', (event) => {
+        if (event.target && event.target.closest && event.target.closest('.country-marker')) return;
+        const feature = findCountryAtPointer(event);
+        if (feature) showTooltip(event, feature);
+        else hideTooltip();
+      })
+      .on('click.country-hit-test', (event) => {
+        if (event.target && event.target.closest && event.target.closest('.country-marker')) return;
+        const feature = findCountryAtPointer(event);
+        if (feature) handleCountryClick(feature);
+      });
+
     mapSvg.call(zoomBehavior.transform, d3Ref.zoomIdentity);
     refreshMapStyles();
     hideTooltip();
@@ -1092,7 +1412,7 @@
       return;
     }
     if (!world.objects || !world.objects.countries) {
-      showDiagnostic('The world data loaded, but its TopoJSON structure is missing world.objects.countries. Confirm vendor/world-data.js contains the world-atlas@2.0.2 countries-110m data.');
+      showDiagnostic('The world data loaded, but its TopoJSON structure is missing world.objects.countries. Confirm vendor/world-data.js contains the Natural Earth 1:10m countries TopoJSON.');
       return;
     }
 
@@ -1111,10 +1431,21 @@
       return;
     }
 
-    allFeatures = rawFeatures.filter((feature) => feature && feature.geometry).map(decorateFeature);
+    allFeatures = rawFeatures
+      .filter((feature) => feature && feature.geometry && getJetPunkCountryName(feature.properties && feature.properties.name))
+      .map((feature) => {
+        const decorated = decorateFeature(feature);
+        decorated.__geoBounds = d3Ref.geoBounds(decorated);
+        decorated.__geoArea = Math.abs(d3Ref.geoArea(decorated));
+        return decorated;
+      });
+    if (allFeatures.length !== JETPUNK_COUNTRY_COUNT) {
+      showDiagnostic(`The local 1:10m map matched ${allFeatures.length} of ${JETPUNK_COUNTRY_COUNT} JetPunk countries. Check the bundled map data and country-name aliases.`);
+      return;
+    }
     currentFeatures = getRegionFeatures(currentRegion);
     if (!currentFeatures.length) {
-      showDiagnostic('The world data loaded, but no country features were available for World mode. Check the countries-110m TopoJSON object and its numeric country IDs.');
+      showDiagnostic('The world data loaded, but no country features were available for World mode. Check the Natural Earth 1:10m TopoJSON object and its country geometries.');
       return;
     }
 

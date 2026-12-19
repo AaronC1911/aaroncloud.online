@@ -1,12 +1,14 @@
-AaronCloud Geography replacement files
+AaronCloud Geography — map data and quiz coverage
 
-Included:
-- geography.html
-- geography.css
-- geography.js (matched to this HTML/CSS, with geographic-coordinate hover/click hit testing)
+- The game bundles Natural Earth-derived 1:10m Admin-0 country geometry through the World Atlas TopoJSON distribution (world-atlas 2.0.2; Natural Earth source data version 4.1.0).
+- Map data is stored locally in vendor/world-data.js. The page does not request map data from a CDN at runtime.
+- geography.js filters the map geometry to the exact 196 answer countries shown in JetPunk's featured “Countries of the World Quiz”:
+  https://www.jetpunk.com/quizzes/how-many-countries-can-you-name
+- The 196-country target list is grouped into Europe, Asia, Africa, North America, South America, and Oceania. Natural Earth label aliases are mapped to JetPunk's answer names (for example, Czechia → Czech Republic and Timor-Leste → East Timor).
+- Kosovo is included even though its Natural Earth TopoJSON feature has no numeric ISO id; the game assigns it a stable name-based internal id.
+- Small or narrow countries receive a clickable map marker. Ordinary polygon hover and clicks are resolved by geographic point-in-polygon testing, not by overlapping SVG border strokes.
 
-Upload these three files to the ROOT of your AaronCloud GitHub Pages repository and overwrite the existing geography.html, geography.css, and geography.js. Keep all other site files and your existing vendor/ folder unchanged.
-
-This package fixes the stuck/loading mismatch by using the same element IDs and initialization flow across the three page files, and improves selection for thin/small map shapes by testing the pointer's geographic coordinate against the actual GeoJSON country polygons.
-
-Important: the game still uses the map data already bundled in vendor/world-data.js. This replacement does not include a new Natural Earth 1:10m data file or a newly curated 196-country geometry set. Those require updating the local vendor/world-data.js data separately; don't delete or replace your vendor files with this ZIP.
+Source notes:
+- Natural Earth 1:10m Admin-0 Countries: https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-countries/
+- World Atlas TopoJSON: https://github.com/topojson/world-atlas
+- JetPunk quiz target list: https://www.jetpunk.com/quizzes/how-many-countries-can-you-name

@@ -232,6 +232,16 @@
   vector-effect: non-scaling-stroke;
   cursor: pointer;
 }
+.geo-map-frame #map .country-marker:hover:not(.state-first):not(.state-second):not(.state-third):not(.state-revealed):not(.target-pulse) {
+  fill: #dceeff;
+  stroke: #fff;
+  stroke-width: 2px;
+}
+.geo-map-frame #map .country-marker:focus-visible {
+  outline: none;
+  stroke: #fff;
+  stroke-width: 2.4px;
+}
 .geo-map-frame #map .country-marker.state-first { fill: #55bd79; stroke: #287b4b; }
 .geo-map-frame #map .country-marker.state-second { fill: #f4e58c; stroke: #9d8d3e; }
 .geo-map-frame #map .country-marker.state-third { fill: #d99a36; stroke: #97631d; }
