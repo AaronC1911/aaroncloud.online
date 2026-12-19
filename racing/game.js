@@ -5,7 +5,7 @@
   const storageKey = 'aaroncloud.slipstream.v1';
   const profile = {
     coins:0, car:0, owned:[0,1], best:[], track:0,
-    low:true, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
+    quality:0, open:0, version:2, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
   };
   function save() {
     try {
@@ -16,19 +16,36 @@
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && Array.isArray(saved.best) && Array.isArray(saved.owned)) Object.assign(profile,saved);
+    if (saved && Array.isArray(saved.best) && Array.isArray(saved.owned)) {
+      Object.assign(profile,saved);
+      if (saved.version!==2) {
+        const oldTargets=[51,57,66,67,75,81,83,85,90,94];
+        profile.legacyBest=saved.best;
+        profile.best=[];
+        profile.open=0;
+        while(profile.open<9 && saved.best[profile.open]<oldTargets[profile.open] && saved.best[profile.open]) profile.open++;
+        profile.quality=saved.low===false?1:0;
+        profile.version=2;
+        save();
+      }
+    }
   } catch {
     $('notice').textContent='Saved progress unavailable.';
   }
   function unlocked(i) {
-    return i===0 || (profile.best[i-1] || Infinity) < tracks[i-1].target;
+    return i<=profile.open;
   }
   if (!tracks[profile.track] || !unlocked(profile.track)) profile.track=0;
   if (!cars[profile.car] || !profile.owned.includes(profile.car)) profile.car=0;
   const canvas=$('world');
-  const sprites=cars.map(car=>[Scene.carSprite(car,false),Scene.carSprite(car,true)]);
-  let track, points, scenery, state, phase='menu', tab='play', preview=profile.car;
-  let lastFrame=0, lastDraw=0, countdown=0, flight=0, carry=0;
+  const renderer=Scene.create(canvas);
+  if (!renderer) {
+    $('page').textContent='This game needs WebGL 2. Enable hardware acceleration in your browser to play.';
+    return;
+  }
+  const sprites=cars.map(car=>garageCar(car,false));
+  let track, points, state, phase='menu', tab='play', preview=profile.car;
+  let rollout=0, lastFrame=0, lastDraw=0, countdown=0, flight=0, carry=0;
   let audio, engine, volume;
   const input={left:false,right:false,gas:false,brake:false};
   const bindings={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',
@@ -40,7 +57,9 @@
     return two(Math.floor(ticks/6000))+':'+two(Math.floor(ticks/100)%60)+'.'+two(ticks%100);
   }
   function resize() {
-    const scale=Math.min(1,(profile.low?880:1400)/innerWidth,(profile.low?600:900)/innerHeight);
+    // Keep the same geometry and viewport policy across graphics modes.
+    const cap=renderer.software?760:1440;
+    const scale=Math.min(1,cap/innerWidth,cap*.68/innerHeight);
     canvas.width=Math.round(innerWidth*scale);
     canvas.height=Math.round(innerHeight*scale);
     lastDraw=0;
@@ -48,7 +67,7 @@
   function loadTrack() {
     track=tracks[profile.track];
     points=Rally.course(track);
-    scenery=Scene.build(track,points);
+    renderer.build(track,points);
     state=Rally.start();
     flight=0;
     lastDraw=0;
@@ -77,7 +96,7 @@
     const picture=$('carImage');
     picture.width=440;
     picture.height=240;
-    picture.getContext('2d').drawImage(sprites[index][0],0,0);
+    picture.getContext('2d').drawImage(sprites[index],0,0);
   }
   function button(action,label,style='secondary',disabled=false) {
     return '<button class="'+style+'" data-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
@@ -116,11 +135,11 @@
         '<p class="help">Faster times earn more coins. Unlocking a car also selects it.</p>';
       displayCar(preview);
     } else {
-      page.innerHTML=button('low','Graphics <b>'+(profile.low?'Performance · 30 FPS':'Detail · 60 FPS')+'</b>','row')+
+      page.innerHTML=button('quality','Graphics <b>'+Scene.names[profile.quality]+' ›</b>','row')+
         button('sound','Engine sound <b>'+(profile.sound?'On':'Off')+'</b>','row')+
         button('motion','Menu flyover <b>'+(profile.motion?'On':'Off')+'</b>','row')+
-        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
-        '<p class="help">Progress saves in this browser. Performance mode lowers resolution and draw distance.</p>';
+        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns, aim for cyan boosts and launch from orange ramps. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
+        '<p class="help">Progress saves in this browser. All modes show the same distance. Medium adds surface textures. High adds sun shadows, reflections and finer detail.</p>';
     }
     lastDraw=0;
   }
@@ -140,6 +159,7 @@
   function start() {
     clearInput();
     state=Rally.start();
+    rollout=0;
     phase='countdown';
     countdown=3;
     lastFrame=performance.now();
@@ -155,6 +175,7 @@
   }
   function dialog(title,content) {
     $('dialog').innerHTML='<div class="label">'+track.name+' &nbsp; / &nbsp; '+cars[profile.car].name+'</div><h2 id="headline">'+title+'</h2>'+content;
+    $('overlay').classList.toggle('results',phase==='result');
     $('overlay').hidden=false;
     $('dialog').querySelector('button').focus();
   }
@@ -168,6 +189,7 @@
   }
   function finish() {
     phase='result';
+    $('hud').hidden=true;
     clearInput();
     updateAudio();
     const previous=profile.best[track.index];
@@ -176,6 +198,7 @@
     const earned=Rally.reward(track,state.time);
     const next=tracks[track.index+1];
     if (record) profile.best[track.index]=state.time;
+    if(passed && next) profile.open=Math.max(profile.open,track.index+1);
     profile.coins+=earned;
     save();
     const title=!previous?'First finish':record?'New personal best':'Run complete';
@@ -227,9 +250,9 @@
       profile.car=preview;
       save();
       tab='play';
-    } else if (['low','sound','motion'].includes(action)) {
-      profile[action]=!profile[action];
-      if (action==='low') resize();
+    } else if (['quality','sound','motion'].includes(action)) {
+      if (action==='quality') profile.quality=(profile.quality+1)%3;
+      else profile[action]=!profile[action];
       save();
     } else return;
     renderMenu();
@@ -257,6 +280,7 @@
   window.addEventListener('blur',pause);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('resize',resize);
+  canvas.addEventListener('texturesready',()=>{lastDraw=0;});
 
   function updateHud() {
     $('clock').textContent=time(state.time);
@@ -269,6 +293,9 @@
       const arrow=bend.radius<0?'◀':'▶';
       cue=arrow+' '+Math.min(cars[profile.car].speed,safe)+' km/h';
     }
+    if (state.boost>0) cue='Boost';
+    if (points[Math.floor(state.s/2)].loop) cue='Loop';
+    if (state.jump>0) cue='Airborne';
     $('cue').textContent=state.edge?'Off road':cue;
   }
 
@@ -278,6 +305,17 @@
     lastFrame=now;
     if (document.hidden) return;
     if (phase==='menu' && profile.motion) flight+=Math.min(elapsed,.1);
+    if (phase==='result') {
+      const dt=Math.min(elapsed,.1);
+      rollout+=dt;
+      state.speed*=Math.exp(-.44*dt);
+      state.s=Math.min(track.length+205,state.s+state.speed*dt);
+      state.offset*=Math.exp(-dt);
+      state.steer=0;
+      state.lateral=0;
+      state.braking=false;
+      state.boost=0;
+    }
     if (phase==='countdown') {
       countdown-=elapsed;
       $('countdown').textContent=String(Math.ceil(countdown));
@@ -297,20 +335,20 @@
     }
     const menu=phase==='menu';
     if (lastDraw && (phase==='paused' || (menu && !profile.motion))) return;
-    if (lastDraw && phase==='result' && $('distance').style.width==='100%') return;
-    const fps=menu?24:profile.low?30:60;
+    if (lastDraw && phase==='result' && rollout>14) return;
+    const fps=menu?24:60;
     if (lastDraw && now-lastDraw<1000/fps-1) return;
     lastDraw=now;
     let view=state;
     if (menu) {
       const s=(flight*19+115)%track.length;
       view={s,offset:0,steer:0,braking:false};
-    } else {
+    } else if (phase!=='result') {
       updateHud();
       updateAudio();
     }
-    const sprite=sprites[menu && tab==='garage'?preview:profile.car][Number(view.braking)];
-    Scene.draw(canvas,track,points,scenery,view,sprite,menu?flight:null,profile.low);
+    const car=menu && tab==='garage'?preview:profile.car;
+    renderer.draw(track,points,view,car,menu?flight:null,profile.quality,menu?0:rollout);
   }
   resize();
   loadTrack();

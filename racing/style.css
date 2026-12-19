@@ -131,3 +131,12 @@ meter::-moz-meter-bar{background:var(--gold)}
  .speed{bottom:24%;padding:5px 10px;font-size:14px}
  .speed b{font-size:28px}
 }
+
+#overlay.results{background:linear-gradient(90deg,#07101ea8,#07101e29)}
+@media(min-aspect-ratio:5/4) and (min-width:780px){
+ #overlay.results{justify-items:start;padding-left:6vw}
+ #overlay.results #dialog{width:min(460px,45vw)}
+}
+@media(max-width:779px) and (orientation:portrait){
+ #overlay.results{align-items:start;padding-top:6vh}
+}
