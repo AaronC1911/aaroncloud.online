@@ -1347,7 +1347,6 @@
         const [x, y] = markerPosition(feature);
         d3Ref.select(this).attr('cx', x).attr('cy', y);
       })
-      .attr('r', 4.4)
       .attr('role', 'button')
       .attr('tabindex', 0)
       .attr('aria-label', (feature) => `Select ${feature.__geoName}`);
@@ -1365,6 +1364,9 @@
       .extent([[0, 0], [mapWidth, mapHeight]])
       .on('zoom', (event) => {
         if (mapRoot) mapRoot.attr('transform', event.transform);
+        // Counteract the map transform so the markers shrink on screen as land grows.
+        const scale = event.transform.k;
+        markers.attr('r', Math.max(1.35, 3 / Math.sqrt(scale)) / scale);
       });
     mapSvg.call(zoomBehavior).on('dblclick.zoom', null);
 

@@ -231,6 +231,7 @@
   stroke-width: 1.2px;
   vector-effect: non-scaling-stroke;
   cursor: pointer;
+  outline: none;
 }
 .geo-map-frame #map .country-marker.is-hovered:not(.state-first):not(.state-second):not(.state-third):not(.state-revealed):not(.target-pulse) {
   fill: #dceeff;
@@ -238,7 +239,6 @@
   stroke-width: 2px;
 }
 .geo-map-frame #map .country-marker:focus-visible {
-  outline: none;
   stroke: #fff;
   stroke-width: 2.4px;
 }
