@@ -21,11 +21,11 @@ const Rally = (() => {
     ['Azure Coast','coast', 54, 8.4, [240,225, 180,0, 260,-240, 200,0, 220,-205, 230,290]],
     ['Pine Valley','forest', 81, 8, [180,-230, 160,0, 210,205, 250,280, 160,0, 210,-215, 260,0, 180,-260]],
     ['Red Canyon','desert', 96, 7.7, [230,230, 220,-205, 200,0, 190,-175, 200,195, 230,0, 220,200, 180,-180, 210,0]],
-    ['Cape Sunset','sunset', 97, 7.5, [180,-165, 150,0, 230,180, 180,210, 200,-180, 250,0, 180,-150, 170,155, 180,0, 240,250]],
+    ['Cape Sunset','sunset', 118, 7.5, [180,-165, 150,0, 230,180, 180,210, 200,-180, 250,0, 180,-150, 170,155, 180,0, 240,250]],
     ['Alpine Pass','alpine', 111, 7.2, [200,170, 160,-140, 150,0, 190,-155, 220,165, 280,0, 180,135, 190,-145, 180,0, 220,-210, 200,175]],
     ['Palm Circuit','coast', 109, 7, [190,-140, 160,135, 200,0, 250,180, 140,-110, 180,-175, 300,0, 180,140, 140,-110, 240,0, 180,125, 180,-160]],
     ['Timber Ridge','forest', 121, 6.8, [190,145, 180,0, 170,-105, 200,155, 160,-135, 190,0, 160,-105, 200,155, 170,115, 200,0, 160,-125, 190,-135, 160,110]],
-    ['Copper Gorge','desert', 120, 6.6, [160,-110, 130,95, 180,0, 180,130, 200,-145, 160,0, 170,-105, 160,115, 210,160, 180,-110, 150,0, 190,-120, 140,110, 190,0]],
+    ['Copper Gorge','desert', 140, 6.6, [160,-110, 130,95, 180,0, 180,130, 200,-145, 160,0, 170,-105, 160,115, 210,160, 180,-110, 150,0, 190,-120, 140,110, 190,0]],
     ['Glacier Run','alpine', 129, 6.4, [150,100, 210,0, 150,-90, 190,135, 160,-125, 150,95, 180,0, 180,-115, 180,-135, 140,95, 160,0, 140,90, 180,-110, 190,0, 150,110]],
     ['Last Light','sunset', 151, 6.2, [160,-100, 160,105, 120,-85, 200,0, 150,90, 170,-115, 160,-105, 160,0, 150,90, 150,-90, 180,130, 190,0, 170,-100, 140,90, 140,-85, 170,110]]
   ].map(([name, theme, target, width, layout], index) => {
@@ -44,23 +44,22 @@ const Rally = (() => {
     }
     function bypass(side) {
       const start=length;
-      const takeoff=start+172, turn=takeoff+48, landing=turn+192+32;
-      let at=turn;
-      for (const sign of [1,-1,-1,1]) {
-        bends.push({start:at,end:at+48,radius:side*sign*28/1.18});
-        at+=48;
-      }
-      const ramp={s:takeoff,x:-side*2.9,width:3.1,slope:.22,landing};
+      const takeoff=start+244, turn=takeoff+64, landing=turn+240+12;
+      // Two half bends flank the return arc. Matching the integrated
+      // heading at either end keeps the landing straight on the launch axis.
+      bends.push({start:turn,end:turn+60,radius:side*80,ease:20});
+      bends.push({start:turn+60,end:turn+180,radius:-side*96,ease:24});
+      bends.push({start:turn+180,end:turn+240,radius:side*80,ease:20});
+      const ramp={s:takeoff,x:-side*(width*.86+4.6),width:2.85,slope:.22,landing};
       ramps.push(ramp);
-      pads.push({s:takeoff-66,x:ramp.x,width:3.1});
-      bypasses.push({start,turn,landing,end:landing+80,ramp});
+      bypasses.push({start,turn,landing,end:landing+80,ramp,side:-side});
       length=landing+80;
     }
     function straightaway(metres) {
       const type = features[index][straight] || 'B';
       const side = (straight + index) % 2 ? -1 : 1;
       if (straight===1 && [1,3,5,7,9].includes(index)) {
-        bypass(side);
+        bypass(index%4===1 ? side : -side);
         straight++;
         return;
       }
@@ -95,9 +94,9 @@ const Rally = (() => {
         length+=layout[i];
       }
     }
-    if ([2,4,6,8,9].includes(index)) flyover(index===4 || index===8 ? -1 : 1);
+    if ([2,3,4,6,7,8,9].includes(index)) flyover([3,4,8].includes(index) ? -1 : 1);
     straightaway(190);
-    const ordinary=bends.filter(b=>Math.abs(b.radius)>80);
+    const ordinary=bends.filter(b=>Math.abs(b.radius)>80 && !b.ease);
     const gallery=[2,4,6,7,8,9].includes(index) ? ordinary[Math.floor(ordinary.length*.64)] : null;
     const coins=[.18,.48,.81].map((fraction,i)=>{
       const bend=ordinary[Math.floor(ordinary.length*fraction)];
@@ -106,12 +105,24 @@ const Rally = (() => {
     return {name,theme,target,width:width*.86,bends,length,index,loops,ramps,pads,gallery,coins,flyovers,bypasses};
   });
 
+  function smooth(t) {
+    const u=Math.max(0,Math.min(1,t));
+    return u*u*(3-2*u);
+  }
+
+  function grassWidth(bypass,s) {
+    if(!bypass) return 0;
+    const d=s-bypass.ramp.s;
+    return 8*smooth((d+142)/28)*smooth((64-d)/36);
+  }
+
   function course(track) {
     const points = [];
     let x=0, y=0, z=0, angle=0;
     for (let s=0;s<=track.length+600;s+=2) {
       const bend=track.bends.find(b=>s>=b.start && s<b.end);
-      const curve=bend ? Math.min(1,(s-bend.start)/20,(bend.end-s)/20)/bend.radius : 0;
+      // Ease curvature and banking continuously instead of snapping to a fixed radius.
+      const curve=bend ? smooth(Math.min(s-bend.start,bend.end-s)/(bend.ease||20))/bend.radius : 0;
       const loop=track.loops.find(l=>s>=l.start && s<l.end);
       const ramp=track.ramps.find(r=>s>=r.s-24 && s<=r.s);
       const bridge=track.flyovers.find(b=>s>=b.start && s<b.end);
@@ -133,13 +144,25 @@ const Rally = (() => {
       } else {
         for(const l of track.loops) pitch*=Math.min(1,Math.abs(s-l.start)/42,Math.abs(s-l.end)/42);
       }
-      const bank=Math.max(-.21,Math.min(.21,curve*13));
-      points.push({x,y,z,angle,curve,pitch,bank,loop,pad,ramp,bridge,bypass,drift});
+      const bank=.24*Math.tanh(curve*54);
+      const grass=grassWidth(bypass,s);
+      points.push({x,y,z,angle,curve,pitch,bank,loop,pad,ramp,bridge,bypass,drift,grass});
       const forward=Math.cos(pitch)*Math.sqrt(1-drift*drift);
       x+=2*(Math.sin(angle)*forward+Math.cos(angle)*drift);
       z+=2*(Math.cos(angle)*forward-Math.sin(angle)*drift);
       y+=2*Math.sin(pitch);
       angle+=curve*2;
+    }
+    // Blend hill crests where the rolling terrain meets a flat stunt deck.
+    const heights=points.map(p=>p.y);
+    for(let i=5;i<points.length-5;i++) {
+      if(points[i].loop || points[i].bypass || points[i].bridge) continue;
+      let height=0;
+      for(let d=-5;d<=5;d++)height+=heights[i+d]*(6-Math.abs(d));
+      points[i].y=height/36;
+    }
+    for(let i=1;i<points.length-1;i++) {
+      if(!points[i].loop) points[i].pitch=Math.atan2(points[i+1].y-points[i-1].y,4);
     }
     for(const {ramp,landing} of track.bypasses) {
       const a=points[ramp.s/2], b=points[landing/2];
@@ -175,6 +198,7 @@ const Rally = (() => {
       flight.elapsed=Math.min(flight.duration,flight.elapsed+dt);
       const progress=flight.elapsed/flight.duration;
       state.s=flight.start+(flight.end-flight.start)*progress;
+      state.offset=flight.offset*(1-smooth(progress));
       state.vertical=flight.lift-9.81*flight.elapsed;
       state.jump=(1-progress)*(flight.height+4.905*flight.duration*flight.elapsed);
       state.tilt+= (Math.atan2(state.vertical,state.speed)*.68-state.tilt)*(1-Math.exp(-10*dt));
@@ -191,7 +215,9 @@ const Rally = (() => {
     const steer = Number(input.right)-Number(input.left);
     state.steer += (steer-state.steer)*(1-Math.exp(-11*dt));
     state.braking = input.brake;
-    state.edge = Math.abs(state.offset)>track.width-.72;
+    const onGrass=road.grass>0 && state.offset*road.bypass.side>track.width;
+    state.grass=onGrass;
+    state.edge = !onGrass && Math.abs(state.offset)>track.width-.72;
     const pad = road.pad;
     if (pad && pad.s!==state.lastPad && Math.abs(state.offset-pad.x)<pad.width/2 && !state.jump) {
       state.lastPad=pad.s;
@@ -217,10 +243,13 @@ const Rally = (() => {
         state.riding=null;
         // A clean takeoff follows the chord over the chicane. Solve for
         // vertical launch speed so the ballistic arc meets the landing deck.
-        if(r.landing && state.speed*3.6>=155 && Math.abs(state.offset-r.x)<.8 && Math.abs(state.lateral)<1.35) {
+        if(r.landing && state.speed*3.6>=140 && Math.abs(state.offset-r.x)<.62 && Math.abs(state.lateral)<1.0) {
+          // A clean lip gives a small launch impulse after the grass drag.
+          state.speed+=5;
           const duration=road.chord/state.speed;
           const lift=4.905*duration-state.jump/duration;
-          state.flight={start:r.s,end:r.landing,duration,lift,height:state.jump,elapsed:0};
+          state.grass=false;
+          state.flight={offset:state.offset,start:r.s,end:r.landing,duration,lift,height:state.jump,elapsed:0};
           state.steer=state.lateral=0;
           state.boost=0;
           return;
@@ -240,11 +269,12 @@ const Rally = (() => {
     state.tilt+=(tiltTarget-state.tilt)*(1-Math.exp(-12*dt));
     const airborne=state.jump>0 && !state.riding;
     state.boost=Math.max(0,state.boost-dt);
-    const grip=car.grip*(state.edge ? .64 : 1);
+    const grip=car.grip*(onGrass ? .72 : state.edge ? .64 : 1);
     const throttle=(input.gas ? car.acceleration : 0)+(state.boost ? 9 : 0);
     const drive=airborne ? 0 : input.brake ? -grip*1.24 : throttle;
     const drag=(car.acceleration-.35)*(state.speed/limit)**2;
-    const rolling=state.edge ? 1.8+state.speed*.19 : .35;
+    const rolling=onGrass && !state.riding ? 1.4+state.speed*.145 :
+      state.edge ? 1.8+state.speed*.19 : .35;
     const gravity=airborne ? 0 : 9.81*Math.sin(road.pitch);
     // Magnetic rails keep slow cars attached through the inverted section.
     state.speed=Math.max(road.loop?24:0,state.speed+(drive-drag-rolling-gravity)*dt);
@@ -255,7 +285,8 @@ const Rally = (() => {
     if(!airborne) state.lateral+=(force-demand)*dt;
     state.lateral=Math.max(-state.speed*.45,Math.min(state.speed*.45,state.lateral));
     state.offset+=state.lateral*dt;
-    const wall=track.width+.65;
+    const verge=road.bypass && state.offset*road.bypass.side>0 ? road.grass : 0;
+    const wall=track.width+.65+verge;
     if(Math.abs(state.offset)<wall-.48) state.contact=0;
     if(Math.abs(state.offset)>wall) {
       const side=Math.sign(state.offset);

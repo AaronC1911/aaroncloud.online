@@ -5,7 +5,7 @@
   const storageKey = 'aaroncloud.slipstream.v1';
   const profile = {
     coins:0, car:0, owned:[0,1], best:[], track:0,
-    quality:0, open:0, version:3, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
+    quality:0, open:0, version:4, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
   };
   function save() {
     try {
@@ -18,10 +18,16 @@
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (saved && Array.isArray(saved.best) && Array.isArray(saved.owned)) {
       Object.assign(profile,saved);
+      if(saved.version===3) {
+        profile.preGrassBest=saved.best;
+        profile.best=saved.best.map((time,i)=>tracks[i]?.bypasses.length ? null : time);
+        profile.version=4;
+        save();
+      }
       if(saved.version===2) {
         profile.previousCourses=saved.best;
         profile.best=[];
-        profile.version=3;
+        profile.version=4;
         save();
       }
       if (!saved.version || saved.version<2) {
@@ -31,7 +37,7 @@
         profile.open=0;
         while(profile.open<9 && saved.best[profile.open]<oldTargets[profile.open] && saved.best[profile.open]) profile.open++;
         profile.quality=saved.low===false?1:0;
-        profile.version=3;
+        profile.version=4;
         save();
       }
     }
@@ -144,7 +150,7 @@
       page.innerHTML=button('quality','Graphics <b>'+Scene.names[profile.quality]+' ›</b>','row')+
         button('sound','Engine sound <b>'+(profile.sound?'On':'Off')+'</b>','row')+
         button('motion','Menu flyover <b>'+(profile.motion?'On':'Off')+'</b>','row')+
-        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns, aim for cyan boosts and launch from orange ramps. Center the car on pink ramps at 155+ km/h and hold straight for a shortcut. Wall impacts add 1.5 s. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
+        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns, aim for cyan boosts and launch from orange ramps. Cross the grass by the pink flags. Line up straight and reach the center of the ramp at 140+ km/h. Wall impacts add 1.5 s. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
         '<p class="help">Progress saves in this browser. All modes show the same distance. Medium adds surface textures. High adds sun shadows, reflections and finer detail.</p>';
     }
     lastDraw=0;
@@ -305,7 +311,7 @@
     if (state.boost>0 && !cue) cue='Boost';
     if (points[Math.floor(state.s/2)].loop) cue='Loop';
     const bypass=track.bypasses.find(b=>state.s>b.start && state.s<b.ramp.s);
-    if (bypass) cue='Pink shortcut · 155+ km/h';
+    if (bypass) cue=(bypass.side<0?'◀ Left':'Right ▶')+' · Grass ramp 140+ km/h';
     if (state.flight) cue='Shortcut';
     else if (state.jump>0 && !state.riding) cue='Airborne';
     if (state.edge) cue='Off road';

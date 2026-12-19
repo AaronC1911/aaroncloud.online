@@ -256,11 +256,25 @@ const Geometry = (() => {
       if(p.pad) strip(p.pad.x-p.pad.width/2,p.pad.x+p.pad.width/2,.025,.025,'#15ecff',13);
       if(s===0 || s===track.length) strip(-width,width,.035,.035,'#ffffff',14);
       for(const side of [-1,1]) {
-        const edge=side*deck;
-        strip(side*width,edge,0,0,Math.floor(i/3)%2?'#ff4638':'#f5f4e3');
-        strip(edge,edge,-.5,.84,p.loop?'#1b2943':'#9da7a8',10);
-        strip(edge,edge-side*.16,.84,.84,'#f4eddd');
-        strip(edge-side*.025,edge-side*.025,.49,.7,p.loop?railPaint:'#273443',p.loop?6:0);
+        const verge=side===p.bypass?.side ? p.grass : 0;
+        const nextVerge=side===points[i+1].bypass?.side ? points[i+1].grass : 0;
+        const edge=side*(deck+verge);
+        const nextEdge=side*(deck+nextVerge);
+        if(verge || nextVerge) {
+          const curb=side*(width+.22);
+          strip(side*width,curb,0,0,'#fffbea');
+          mesh.quad(at(a,curb),at(a,edge),at(b,nextEdge),at(b,curb),'#56943f',3);
+          if(i%7===0 && s<p.bypass.ramp.s) {
+            mesh.box(a,edge,.84,0,.11,2.35,.11,'#273747');
+            mesh.box(a,edge-side*.58,2.38,0,1.2,.8,.06,'#fe47ac',6);
+          }
+        } else {
+          strip(side*width,edge,0,0,Math.floor(i/3)%2?'#ff4638':'#f5f4e3');
+        }
+        mesh.quad(at(a,edge,-.5),at(a,edge,.84),at(b,nextEdge,.84),at(b,nextEdge,-.5),p.loop?'#1b2943':'#9da7a8',10);
+        mesh.quad(at(a,edge,.84),at(a,edge-side*.16,.84),at(b,nextEdge-side*.16,.84),at(b,nextEdge,.84),'#f4eddd');
+        const x1=edge-side*.025,x2=nextEdge-side*.025;
+        mesh.quad(at(a,x1,.49),at(a,x1,.7),at(b,x2,.7),at(b,x2,.49),p.loop?railPaint:'#273443',p.loop?6:0);
         if(i%5===0)mesh.box(a,edge,.66,0,.21,.38,.23,'#fff3aa',6);
         if(elevated) {
           if(i%11===0 && side*p.curve<-.002)mesh.box(a,edge,.86,0,.34,1.4,.34,'#ffac27',6);

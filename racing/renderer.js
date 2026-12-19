@@ -143,15 +143,17 @@ const Scene = (() => {
             }
           #endif
         }
-        if(kind==2 || kind==8 || kind==10) {
+        if(kind==2 || kind==3 || kind==8 || kind==10) {
           c*=1.+detail.g*.47+detail.r*.36;
           #if QUALITY == 2
             c*=.8+.4*texture(grain,coords*.025).g;
             n=normalize(n+detail*.32);
             if(photosReady && kind!=8) {
               vec2 t=(abs(n.y)>.6?world.xz:(abs(n.x)>.5?world.zy:world.xy))*.066;
-              vec3 albedo=surfaceMap(t,kind==2?groundLayer:3.);
-              if(kind==2) c=mix(c,albedo,.68);
+              float layer=kind==3 ? 2. : (kind==2 ? groundLayer : 3.);
+              vec3 albedo=surfaceMap(t,layer);
+              if(kind==3) c=mix(c,albedo,.38);
+              else if(kind==2) c=mix(c,albedo,.68);
               else c=mix(c,albedo*c*2.1,.78);
             }
           #endif
@@ -176,7 +178,7 @@ const Scene = (() => {
       #if QUALITY == 2
         if(kind==1)lit+=vec3(.32,.27,.22)*pow(max(0.,dot(reflect(-view,n),sun)),16.)*shadow;
       #endif
-      if(kind==1 || kind>=12) {
+      if(kind==1 || kind==3 || kind>=12) {
         vec3 diff=groundCar-world;
         float contact=length(vec2(dot(diff,rightAxis)*1.5,dot(diff,forwardAxis)*.78));
         lit*=.37+.63*smoothstep(1.3,2.32,contact);
