@@ -201,7 +201,7 @@
   cursor: pointer;
   transition: fill .12s ease, stroke .12s ease;
 }
-.geo-map-frame #map .country-shape:hover:not(.state-first):not(.state-second):not(.state-third):not(.state-revealed):not(.target-pulse) {
+.geo-map-frame #map .country-shape.is-hovered:not(.state-first):not(.state-second):not(.state-third):not(.state-revealed):not(.target-pulse) {
   fill: #dceeff;
   stroke: #445d75;
   stroke-width: 1.3px;
@@ -232,7 +232,7 @@
   vector-effect: non-scaling-stroke;
   cursor: pointer;
 }
-.geo-map-frame #map .country-marker:hover:not(.state-first):not(.state-second):not(.state-third):not(.state-revealed):not(.target-pulse) {
+.geo-map-frame #map .country-marker.is-hovered:not(.state-first):not(.state-second):not(.state-third):not(.state-revealed):not(.target-pulse) {
   fill: #dceeff;
   stroke: #fff;
   stroke-width: 2px;

@@ -799,6 +799,7 @@
   let mapSvg = null;
   let mapRoot = null;
   let countryLayer = null;
+  let hoveredFeatureId = '';
   let zoomBehavior = null;
   let mapProjection = null;
   let mapPath = null;
@@ -1089,15 +1090,30 @@
     return bestFeature;
   }
 
+  function setHoveredFeature(feature) {
+    const nextId = feature ? feature.__geoId : '';
+    if (nextId === hoveredFeatureId) return;
+    hoveredFeatureId = nextId;
+    if (countryLayer) {
+      countryLayer.selectAll('.country-shape, .country-marker')
+        .classed('is-hovered', (item) => Boolean(nextId && item.__geoId === nextId));
+    }
+  }
+
   function attachCountryEvents(selection) {
     selection
       .on('mouseenter', function (event, feature) {
+        setHoveredFeature(feature);
         showTooltip(event, feature);
       })
       .on('mousemove', function (event, feature) {
+        setHoveredFeature(feature);
         showTooltip(event, feature);
       })
-      .on('mouseleave', hideTooltip)
+      .on('mouseleave', function (event, feature) {
+        if (hoveredFeatureId === feature.__geoId) setHoveredFeature(null);
+        hideTooltip();
+      })
       .on('click', function (event, feature) {
         event.stopPropagation();
         handleCountryClick(feature);
@@ -1322,6 +1338,7 @@
       .on('pointermove.country-hit-test', (event) => {
         if (event.target && event.target.closest && event.target.closest('.country-marker')) return;
         const feature = findCountryAtPointer(event);
+        setHoveredFeature(feature);
         if (feature) showTooltip(event, feature);
         else hideTooltip();
       })
@@ -1329,6 +1346,10 @@
         if (event.target && event.target.closest && event.target.closest('.country-marker')) return;
         const feature = findCountryAtPointer(event);
         if (feature) handleCountryClick(feature);
+      })
+      .on('pointerleave.country-hit-test', () => {
+        setHoveredFeature(null);
+        hideTooltip();
       });
 
     mapSvg.call(zoomBehavior.transform, d3Ref.zoomIdentity);
