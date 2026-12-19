@@ -852,6 +852,19 @@
     return '';
   }
 
+  function countryGeometry(geometry) {
+    // D3 interprets a reversed exterior ring as the complement of the island.
+    // Even one such ring can fill the oceans and hide countries drawn below it.
+    function orientPolygon(polygon) {
+      const [exterior, ...holes] = polygon;
+      const area = d3Ref.geoArea({ type: 'Polygon', coordinates: [exterior] });
+      return area > 2 * Math.PI ? [exterior.slice().reverse(), ...holes] : polygon;
+    }
+
+    const { type, coordinates } = geometry;
+    return { type, coordinates: type === 'MultiPolygon' ? coordinates.map(orientPolygon) : orientPolygon(coordinates) };
+  }
+
   function decorateFeature(feature) {
     const rawName = feature && feature.properties ? feature.properties.name : '';
     const name = getJetPunkCountryName(rawName);
@@ -861,6 +874,7 @@
       : `name-${normalizeCountryKey(name || rawName)}`;
     const continent = JETPUNK_REGION_BY_KEY.get(normalizeCountryKey(name)) || '';
     return Object.assign({}, feature, {
+      geometry: countryGeometry(feature.geometry),
       __geoId: stableId,
       __geoName: name || String(rawName || 'Unknown country'),
       __geoContinent: continent
@@ -1253,6 +1267,26 @@
     hideTooltip();
   }
 
+  function markerPosition(feature) {
+    const { type, coordinates } = feature.geometry;
+    const [west, east] = feature.__geoBounds.map(([longitude]) => longitude);
+    if (type !== 'MultiPolygon' || west <= east) return mapPath.centroid(feature);
+
+    // A projected centroid can average islands on opposite sides of the map.
+    // Anchor the marker to the largest island when the country spans the date line.
+    let largestIsland = null;
+    let largestArea = -1;
+    for (const polygon of coordinates) {
+      const island = { type: 'Polygon', coordinates: polygon };
+      const area = d3Ref.geoArea(island);
+      if (area > largestArea) {
+        largestIsland = island;
+        largestArea = area;
+      }
+    }
+    return mapPath.centroid(largestIsland);
+  }
+
   function renderMap() {
     if (!d3Ref || !mapSvg || !currentFeatures.length) {
       if (currentFeatures && currentFeatures.length === 0 && allFeatures.length) {
@@ -1309,8 +1343,10 @@
       .data(smallCountries, (feature) => feature.__geoId)
       .join('circle')
       .attr('class', 'country-marker')
-      .attr('cx', (feature) => mapPath.centroid(feature)[0])
-      .attr('cy', (feature) => mapPath.centroid(feature)[1])
+      .each(function (feature) {
+        const [x, y] = markerPosition(feature);
+        d3Ref.select(this).attr('cx', x).attr('cy', y);
+      })
       .attr('r', 4.4)
       .attr('role', 'button')
       .attr('tabindex', 0)
