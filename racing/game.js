@@ -5,7 +5,7 @@
   const storageKey = 'aaroncloud.slipstream.v1';
   const profile = {
     coins:0, car:0, owned:[0,1], best:[], track:0,
-    quality:0, open:0, version:2, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
+    quality:0, open:0, version:3, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
   };
   function save() {
     try {
@@ -18,14 +18,20 @@
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (saved && Array.isArray(saved.best) && Array.isArray(saved.owned)) {
       Object.assign(profile,saved);
-      if (saved.version!==2) {
+      if(saved.version===2) {
+        profile.previousCourses=saved.best;
+        profile.best=[];
+        profile.version=3;
+        save();
+      }
+      if (!saved.version || saved.version<2) {
         const oldTargets=[51,57,66,67,75,81,83,85,90,94];
         profile.legacyBest=saved.best;
         profile.best=[];
         profile.open=0;
         while(profile.open<9 && saved.best[profile.open]<oldTargets[profile.open] && saved.best[profile.open]) profile.open++;
         profile.quality=saved.low===false?1:0;
-        profile.version=2;
+        profile.version=3;
         save();
       }
     }
@@ -132,13 +138,13 @@
         '<h3>'+car.name+'</h3>'+button('next','›','arrow')+'</div><canvas id="carImage"></canvas>'+
         stat('Top speed',car.speed,220,'km/h')+stat('Acceleration',car.acceleration,10,'m/s²')+stat('Grip',car.grip,13,'m/s²')+
         button('select',label,'primary',selected || (!owned && profile.coins<car.price))+'</div>'+
-        '<p class="help">Faster times earn more coins. Unlocking a car also selects it.</p>';
+        '<p class="help">Faster times earn more coins. Track coins pay 4 each at the finish. Unlocking a car also selects it.</p>';
       displayCar(preview);
     } else {
       page.innerHTML=button('quality','Graphics <b>'+Scene.names[profile.quality]+' ›</b>','row')+
         button('sound','Engine sound <b>'+(profile.sound?'On':'Off')+'</b>','row')+
         button('motion','Menu flyover <b>'+(profile.motion?'On':'Off')+'</b>','row')+
-        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns, aim for cyan boosts and launch from orange ramps. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
+        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns, aim for cyan boosts and launch from orange ramps. Center the car on pink ramps at 155+ km/h and hold straight for a shortcut. Wall impacts add 1.5 s. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
         '<p class="help">Progress saves in this browser. All modes show the same distance. Medium adds surface textures. High adds sun shadows, reflections and finer detail.</p>';
     }
     lastDraw=0;
@@ -195,7 +201,9 @@
     const previous=profile.best[track.index];
     const record=!previous || state.time<previous;
     const passed=state.time<track.target;
-    const earned=Rally.reward(track,state.time);
+    const pickups=track.coins.filter((_,i)=>state.picked & (1<<i)).length;
+    const bonus=pickups*Rally.coinValue;
+    const earned=Rally.reward(track,state.time)+bonus;
     const next=tracks[track.index+1];
     if (record) profile.best[track.index]=state.time;
     if(passed && next) profile.open=Math.max(profile.open,track.index+1);
@@ -207,7 +215,8 @@
     if (passed && !next) message+='All ten tracks cleared!';
     if (!record) message+=' Best time stands.';
     dialog(title,times([['Time',time(state.time)],['Target',time(track.target)],['Best',time(profile.best[track.index])]])+
-      '<p>'+message+'</p><b><i class="coin"></i> +'+earned+' coins</b>'+
+      '<p>'+message+'</p><p>'+state.impacts+' wall hits · +'+(state.impacts*Rally.impactPenalty).toFixed(1)+' s included</p>'+
+      '<b><i class="coin"></i> +'+earned+' coins</b> · '+bonus+' from pickups'+
       '<div class="actions">'+(passed && next?button('advance','Next track','primary'):'')+
       button('retry','Retry',passed && next?'secondary':'primary')+'</div>'+button('menu','Main menu'));
   }
@@ -293,10 +302,15 @@
       const arrow=bend.radius<0?'◀':'▶';
       cue=arrow+' '+Math.min(cars[profile.car].speed,safe)+' km/h';
     }
-    if (state.boost>0) cue='Boost';
+    if (state.boost>0 && !cue) cue='Boost';
     if (points[Math.floor(state.s/2)].loop) cue='Loop';
-    if (state.jump>0) cue='Airborne';
-    $('cue').textContent=state.edge?'Off road':cue;
+    const bypass=track.bypasses.find(b=>state.s>b.start && state.s<b.ramp.s);
+    if (bypass) cue='Pink shortcut · 155+ km/h';
+    if (state.flight) cue='Shortcut';
+    else if (state.jump>0 && !state.riding) cue='Airborne';
+    if (state.edge) cue='Off road';
+    $('cue').textContent=state.noticeTime>0 ? state.notice : cue;
+    $('pickups').textContent=track.coins.filter((_,i)=>state.picked & (1<<i)).length+' / '+track.coins.length;
   }
 
   function frame(now) {
@@ -315,6 +329,8 @@
       state.lateral=0;
       state.braking=false;
       state.boost=0;
+      state.tilt=0;
+      state.suspension=0;
     }
     if (phase==='countdown') {
       countdown-=elapsed;

@@ -140,3 +140,9 @@ meter::-moz-meter-bar{background:var(--gold)}
 @media(max-width:779px) and (orientation:portrait){
  #overlay.results{align-items:start;padding-top:6vh}
 }
+
+.collected{position:absolute;right:calc(3% + 76px);top:5%;background:#08172dcc;border-radius:20px;padding:10px 14px;font-weight:bold}
+@media(max-width:620px){
+ .collected{right:3%;top:calc(5% + 58px);font-size:13px;padding:6px 12px}
+ #cue{max-width:80%;width:max-content}
+}

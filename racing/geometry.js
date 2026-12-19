@@ -13,10 +13,15 @@ const Geometry = (() => {
   function frame(p) {
     const {sin,cos}=Math;
     const a=p.angle, b=p.bank, t=p.pitch;
-    const forward=[sin(a)*cos(t),sin(t),cos(a)*cos(t)];
+    const tangent=[sin(a)*cos(t),sin(t),cos(a)*cos(t)];
     const horizontal=[cos(a),0,-sin(a)];
-    const vertical=cross(forward,horizontal);
-    const right=horizontal.map((x,i)=>x*cos(b)-vertical[i]*sin(b));
+    const vertical=cross(tangent,horizontal);
+    // The loop is a helix. Rotate the local axes into the true direction
+    // of travel, including the displacement between entry and exit.
+    const drift=p.drift||0;
+    const along=Math.sqrt(1-drift*drift);
+    const forward=tangent.map((v,i)=>v*along+horizontal[i]*drift);
+    const right=horizontal.map((x,i)=>(x*along-tangent[i]*drift)*cos(b)-vertical[i]*sin(b));
     return {origin:[p.x,p.y,p.z],right,up:cross(forward,right),forward};
   }
   function at(f,x,y=0,z=0) {
@@ -27,7 +32,7 @@ const Geometry = (() => {
     const blend=key=>a[key]+(b[key]-a[key])*(pos-i);
     const delta=b.pitch-a.pitch;
     const pitch=a.pitch+Math.atan2(Math.sin(delta),Math.cos(delta))*(pos-i);
-    return frame({x:blend('x'),y:blend('y'),z:blend('z'),angle:blend('angle'),bank:blend('bank'),pitch});
+    return frame({x:blend('x'),y:blend('y'),z:blend('z'),angle:blend('angle'),bank:blend('bank'),drift:blend('drift'),pitch});
   }
   const paint=new Map();
   function rgb(hex) {
@@ -115,6 +120,109 @@ const Geometry = (() => {
     }
   }
 
+  function coin() {
+    const mesh=new Mesh();
+    const f=frame({x:0,y:0,z:0,angle:0,pitch:0,bank:0});
+    const point=(i,r,z)=>[Math.cos(i*Math.PI/10)*r,Math.sin(i*Math.PI/10)*r,z];
+    for(let i=0;i<20;i++) {
+      mesh.quad(point(i,.79,-.12),point(i+1,.79,-.12),point(i+1,.79,.12),point(i,.79,.12),'#d77512');
+      for(const sign of [-1,1]) {
+        const z=sign*.12;
+        mesh.quad(point(i,.79,z),point(i+1,.79,z),point(i+1,.64,z),point(i,.64,z),'#fff784',6);
+        mesh.quad(point(i,.64,z),point(i+1,.64,z),[0,0,z],[0,0,z],'#ffb10a',6);
+      }
+    }
+    mesh.box(f,0,-.42,0,.23,.84,.32,'#fff5a1',6);
+    return mesh;
+  }
+
+  function rampSection(mesh,a,b,ramp,s) {
+    const left=ramp.x-ramp.width/2, right=left+ramp.width;
+    const height=d=>.03+ramp.slope*12*((d-ramp.s+24)/24)**2;
+    const y=height(s), z=height(s+2);
+    const paint=ramp.landing?'#fa40bd':'#ffad23';
+    mesh.quad(at(a,left,y),at(a,right,y),at(b,right,z),at(b,left,z),paint,12,
+      [-ramp.width/2,s,ramp.width/2,s+2]);
+    for(const x of [left,right]) {
+      mesh.quad(at(a,x),at(a,x,y),at(b,x,z),at(b,x),'#273747');
+    }
+    if(s+2===ramp.s)mesh.quad(at(b,left),at(b,right),at(b,right,z),at(b,left,z),'#192739');
+  }
+
+  function landmark(mesh,f,theme,side) {
+    if(theme==='coast'||theme==='sunset') {
+      // Lighthouse on a headland.
+      mesh.trunk(f,0,-7,0,11,5,8,'#706e64',10,12);
+      for(let i=0;i<5;i++)mesh.trunk(f,0,1+i*4,0,4-i*.35,3.65-i*.35,4,i%2?'#df4937':'#fff2da',0,12);
+      mesh.trunk(f,0,21,0,3.3,3.3,1,'#243445');
+      mesh.trunk(f,0,22,0,2,2,2.6,'#ffe98c',6,12);
+      mesh.trunk(f,0,24.6,0,3,.1,2.4,'#d43b2e');
+    } else if(theme==='desert') {
+      // Layered sandstone pillars and a natural arch.
+      for(const z of [-10,10]) {
+        mesh.box(f,0,-6,z,10,26,11,'#c17a50',10,.69);
+        mesh.box(f,0,19,z,9,3,10,'#934832',10,.83);
+      }
+      mesh.box(f,0,17,0,6,5,24,'#cf7951',10,.82);
+    } else {
+      // Waterfall and a foamy pool below a cliff.
+      mesh.box(f,side*6,-6,0,11,32,24,'#677478',10,.91);
+      mesh.box(f,0,0,0,7,.2,16,'#45bdce',5);
+      for(let i=-3;i<=3;i++) {
+        mesh.box(f,-side*.9,.2,i*1.45,1.4,25.8,1.5,i%2?'#a7e5f6':'#6fc6e5');
+        mesh.box(f,-side*1.4,.1,i*1.55,3,1.2,2.3,'#edfaff',6,.5);
+      }
+    }
+  }
+
+  function viaduct(mesh,a,s,bridge,deck,theme) {
+    const d=s-bridge.exit;
+    const color=theme==='desert'?'#bf6440':'#d8dde0';
+    // Leave the crossing open for the lower road, even at maximum bank.
+    if(s>=bridge.arc+40 && d<140 && (s-bridge.arc)%40===0 && (d<30 || d>84)) {
+      const upright={origin:a.origin,right:unit([a.forward[2],0,-a.forward[0]]),up:[0,1,0]};
+      upright.forward=cross(upright.right,upright.up);
+      mesh.box(upright,0,-60,0,4.5,59,3,color);
+      mesh.box(a,0,-2.2,0,deck*2,1.7,3,color);
+    }
+    if(d===16 || d===96) {
+      for(const sign of [-1,1]) {
+        mesh.box(a,sign*(deck+.56),-3,0,1.45,20,1.6,'#cb492f');
+        mesh.box(a,sign*(deck+.56),16.9,0,1.55,.5,1.7,'#fff784',6);
+      }
+      mesh.box(a,0,13,0,deck*2+2,1.35,1.45,'#cb492f');
+    }
+    if(d>=16 && d<96) {
+      for(const sign of [-1,1]) {
+        const x=sign*(deck+.44);
+        const height=t=>4+12*((t-56)/40)**2;
+        const y=height(d),z=height(d+2);
+        mesh.quad(at(a,x,y),at(a,x,y+.28),at(a,x,z+.28,2),at(a,x,z,2),'#e35933');
+        if(d%8===0)mesh.box(a,x,0,0,.12,y,.12,'#d0dae1');
+      }
+    }
+  }
+
+  function valley(mesh,point,terrain,stone,sea,random,points) {
+    const base=frame({...point,pitch:0,bank:0,drift:0});
+    const loop=point.loop, bridge=point.bridge;
+    const depth=loop?11:bridge?36:20;
+    const center=point.bypass?68:0;
+    const extent=loop?260:bridge?590:390;
+    mesh.box(base,0,-depth-5,center,extent,5,extent,sea?'#268ca2':terrain,sea?0:2);
+    // Keep ridges outside the full swept width of both roads and the chase camera.
+    const radius=loop?108:bridge?242:175;
+    for(let j=0;j<26;j++) {
+      const angle=j*Math.PI/13;
+      const origin=at(base,Math.cos(angle)*radius,-depth,center+Math.sin(angle)*radius);
+      if(Math.abs(Math.cos(angle))<.5 || bridge && Math.abs(Math.sin(angle))<.55) continue;
+      const size=radius*(.23+random()*.15);
+      const clearance=16+size*.75;
+      if(points.some(p=>(p.x-origin[0])**2+(p.z-origin[2])**2<clearance**2)) continue;
+      boulder(mesh,{...base,origin},size,random,stone);
+    }
+  }
+
   function landscape(track,points) {
     const mesh=new Mesh(), starts=[];
     const {theme,width}=track;
@@ -133,22 +241,18 @@ const Geometry = (() => {
       const strip=(l,r,h1,h2,color,kind=0)=>{
         mesh.quad(at(a,l,h1),at(a,r,h2),at(b,r,h2),at(b,l,h1),color,kind,[l,s,r,s+2]);
       };
-      if(p.loop && s===p.loop.start) {
-        // The valley floor is independent of the track as it turns upside down.
-        const base=frame({...p,pitch:0,bank:0});
-        mesh.box(base,p.loop.side*13,-9,0,174,5,124,terrain,2);
-        for(const side of [-1,1]) {
-          for(const z of [-36,0,36]) {
-            const ledge={...base,origin:at(base,side*52,-6,z)};
-            boulder(mesh,ledge,25,random,stone);
-          }
-        }
+      if(p.bridge)viaduct(mesh,a,s,p.bridge,deck,theme);
+      // Keep a clear volume around the stunts. Flat ground sits below
+      // both approaches instead of following the road up into the loop.
+      const loopZone=track.loops.find(l=>s>=l.start-72 && s<l.end+72);
+      const elevated=loopZone || p.bridge || p.bypass;
+      if(s===loopZone?.start || s===p.bridge?.arc || s===p.bypass?.turn) {
+        valley(mesh,p,terrain,stone,sea,random,points);
       }
       if(!i) mesh.box(a,0,-.55,-20,deck*2,.54,40,'#434756');
       strip(-width,width,0,0,'#505462',1);
       strip(deck,-deck,-.48,-.48,'#343744');
-      const ramp=track.ramps.some(r=>s>=r.s-24 && s<r.s);
-      if(ramp) strip(-width,width,.018,.018,'#ffad23',12);
+      if(p.ramp && s<p.ramp.s) rampSection(mesh,a,b,p.ramp,s);
       if(p.pad) strip(p.pad.x-p.pad.width/2,p.pad.x+p.pad.width/2,.025,.025,'#15ecff',13);
       if(s===0 || s===track.length) strip(-width,width,.035,.035,'#ffffff',14);
       for(const side of [-1,1]) {
@@ -158,7 +262,10 @@ const Geometry = (() => {
         strip(edge,edge-side*.16,.84,.84,'#f4eddd');
         strip(edge-side*.025,edge-side*.025,.49,.7,p.loop?railPaint:'#273443',p.loop?6:0);
         if(i%5===0)mesh.box(a,edge,.66,0,.21,.38,.23,'#fff3aa',6);
-        if(p.loop) continue;
+        if(elevated) {
+          if(i%11===0 && side*p.curve<-.002)mesh.box(a,edge,.86,0,.34,1.4,.34,'#ffac27',6);
+          continue;
+        }
 
         // A continuous shoulder and raised outer hills hide objects behind crests.
         const land=(f,n,d,h)=>at(f,d*side,h+Math.sin(points[n].bank)*d*side,0);
@@ -169,7 +276,7 @@ const Geometry = (() => {
         mesh.quad(land(a,i,inner,-.21),land(b,i+1,inner,-.21),land(b,i+1,28,bankHeight(i+1)),land(a,i,28,bankHeight(i)),terrain,2);
         mesh.quad(land(a,i,28,bankHeight(i)),land(b,i+1,28,bankHeight(i+1)),land(b,i+1,62,ridge(i+1)),land(a,i,62,ridge(i)),terrain,2);
         if(sea && side===1) continue;
-        const nearLoop=track.loops.some(l=>s>l.start-54 && s<l.end+54);
+        const nearLoop=track.loops.some(l=>s>l.start-100 && s<l.end+100);
         if(!nearLoop && i%5===0) {
           const d=inner+7+random()*9;
           const base=land(a,i,d,-.4+(bankHeight(i)+.21)*(d-inner)/(28-inner));
@@ -181,7 +288,8 @@ const Geometry = (() => {
         }
         if(!nearLoop && i%18===0) {
           const f={...floor,origin:land(a,i,38,0)};
-          if(sea) {
+          if(i%90===0) landmark(mesh,f,theme,side);
+          else if(sea) {
             mesh.box(f,0,-3,0,12,12,9,'#fff1d8');
             mesh.box(f,0,9,0,13,3,10,'#bd5539',10,.54);
             for(let j=-1;j<=1;j++)mesh.box(f,-side*6,5,j*2.8,.1,1.8,1.5,'#23425b',4);
@@ -279,5 +387,5 @@ const Geometry = (() => {
     box(0,1.33,-1.76,2.06,.018,.31,color,11);
     return mesh;
   }
-  return {landscape,vehicle,sample,frame,at,move,unit,cross,sub};
+  return {landscape,coin,vehicle,sample,frame,at,move,unit,cross,sub};
 })();

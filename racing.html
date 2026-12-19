@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Slipstream — AaronCloud</title>
-  <link rel="stylesheet" href="racing/style.css?v=3d1">
+  <link rel="stylesheet" href="racing/style.css?v=3d2">
 </head>
 <body>
   <canvas id="world" aria-label="Race course"></canvas>
@@ -30,6 +30,7 @@
       <div><small>Time</small><strong id="clock"></strong></div>
       <div><small>Target</small><strong id="target"></strong></div>
     </div>
+    <div class="collected"><i class="coin"></i> <span id="pickups">0 / 3</span></div>
     <div class="progress"><div id="distance"></div></div>
     <button id="pause" aria-label="Pause race">II</button>
     <div class="speed"><b id="speed">0</b> km/h</div>
@@ -45,10 +46,10 @@
   <div id="overlay" hidden>
     <section role="dialog" aria-modal="true" aria-labelledby="headline" id="dialog"></section>
   </div>
-  <script src="racing/model.js?v=3d1"></script>
-  <script src="racing/scene.js?v=3d1"></script>
-  <script src="racing/geometry.js?v=3d1"></script>
-  <script src="racing/renderer.js?v=3d1"></script>
-  <script src="racing/game.js?v=3d1"></script>
+  <script src="racing/model.js?v=3d2"></script>
+  <script src="racing/scene.js?v=3d2"></script>
+  <script src="racing/geometry.js?v=3d2"></script>
+  <script src="racing/renderer.js?v=3d2"></script>
+  <script src="racing/game.js?v=3d2"></script>
 </body>
 </html>

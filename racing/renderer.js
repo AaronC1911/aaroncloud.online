@@ -286,6 +286,7 @@ const Scene = (() => {
       gl.bindVertexArray(mesh.vao);
       gl.drawElements(gl.TRIANGLES,end-first,gl.UNSIGNED_INT,first*4);
     }
+    const token=upload(Geometry.coin());
     const cars=Rally.cars.map((_,i)=>upload(Geometry.vehicle(i)));
     function build(track,points) {
       if(road) {
@@ -370,8 +371,14 @@ const Scene = (() => {
     }
     function draw(track,points,state,index,flight,quality,rollout) {
       const shaders=prepare(quality);
-      const f=sample(points,state.s);
-      const carPos=at(f,state.offset,state.jump||0);
+      let f=sample(points,state.s);
+      if(state.flight) {
+        const {start,end,elapsed,duration}=state.flight;
+        const entry=sample(points,start),landing=sample(points,end);
+        f=entry;
+        f.origin=entry.origin.map((x,i)=>x+(landing.origin[i]-x)*elapsed/duration);
+      }
+      const carPos=at(f,state.offset,(state.jump||0)-(state.suspension||0));
       const menu=flight!==null;
       const looping=points[Math.floor(state.s/2)].loop;
       const gallery=track.gallery;
@@ -384,8 +391,16 @@ const Scene = (() => {
       const chase=menu?9+8*travel:8+orbit*2;
       const lift=menu?3.9+3.3*travel:3.1+orbit*1.8;
       const sway=menu?Math.sin(flight*.32)*2.3:orbit*5;
-      const eye=at(f,state.offset+sway,lift+(state.jump||0)*.6,-chase);
-      const target=at(f,state.offset*.84,1.05+(state.jump||0)*.75,menu?3:5);
+      const height=state.jump||0;
+      const follow=state.flight ? .94 : .62;
+      const eye=at(f,state.offset+sway,lift+height*follow,-chase);
+      const target=at(f,state.offset*.84,1.05+height*(follow+.08)+(state.tilt||0)*2,menu?3:5);
+      // Follow the helix from slightly behind the car's heading to show its yaw.
+      if(looping) {
+        const trailing=sample(points,state.s-5);
+        const weight=Math.min(1,(state.s-looping.start)/12,(looping.end-state.s)/12);
+        for(let k=0;k<3;k++)eye[k]+=weight*chase*(f.forward[k]-trailing.forward[k])*.45;
+      }
       const forward=unit(sub(target,eye));
       const right=unit(cross(f.up,forward)),up=cross(forward,right);
       const aspect=canvas.width/canvas.height;
@@ -393,9 +408,15 @@ const Scene = (() => {
       const sun=unit([.51,track.theme==='sunset'?.19:.33,1]);
       const shadowRight=unit(cross([0,1,0],sun)),shadowUp=cross(sun,shadowRight);
       const warm=track.theme==='sunset';
-      const behind=track.loops.some(l=>state.s>=l.start && state.s<l.end+70)?265:85;
-      const start=starts[Math.max(0,Math.floor((state.s-behind)/2))];
-      const end=starts[Math.min(starts.length-1,Math.floor((state.s+distance)/2))];
+      let first=state.s-85, last=state.s+distance;
+      for(const zone of [...track.loops,...track.flyovers,...track.bypasses]) {
+        if(state.s>=zone.start-100 && state.s<zone.end+100) {
+          first=Math.min(first,zone.start-84);
+          last=Math.max(last,zone.end+80);
+        }
+      }
+      const start=starts[Math.max(0,Math.floor(first/2))];
+      const end=starts[Math.min(starts.length-1,Math.floor(last/2))];
       const setCamera=shader=>{
         gl.useProgram(shader.id);
         const u=shader.uniforms;
@@ -435,8 +456,18 @@ const Scene = (() => {
       gl.uniformMatrix3fv(u.basis,false,identity);
       gl.uniform3f(u.center,0,0,0);
       drawMesh(road,start,end);
+      track.coins.forEach((coin,i)=>{
+        if((state.picked & (1<<i)) || coin.s<first || coin.s>last) return;
+        const road=sample(points,coin.s);
+        const phase=(flight??state.time)*2.6+i;
+        const side=unit(move(road.right,road.forward,.82*Math.sin(phase)));
+        const normal=cross(side,road.up);
+        gl.uniform3fv(u.center,at(road,coin.x,1.55+Math.sin(phase)*.15));
+        gl.uniformMatrix3fv(u.basis,false,[...side,...road.up,...normal]);
+        drawMesh(token);
+      });
       const yaw=state.steer*.065+(state.lateral||0)/Math.max(state.speed||0,20);
-      const nose=state.jump ? Math.atan2(state.vertical,state.speed)*.8 : 0;
+      const nose=(state.tilt||0)-(state.suspension||0)*.16;
       const carForward=unit(move(move(f.forward,f.right,yaw),f.up,nose));
       const carRight=unit(cross(f.up,carForward));
       const carUp=cross(carForward,carRight);
