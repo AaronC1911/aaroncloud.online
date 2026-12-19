@@ -807,6 +807,9 @@
   let mapHeight = 680;
   let resizeObserver = null;
   let resizeTimeout = null;
+  let lastMapSize = '';
+  let pointerFrame = null;
+  let pendingPointer = null;
 
   function showDiagnostic(message) {
     if (els.mapStatus) {
@@ -1090,14 +1093,22 @@
     const coordinate = mapProjection.invert(mapPoint);
     if (!coordinate || !Number.isFinite(coordinate[0]) || !Number.isFinite(coordinate[1])) return null;
 
+    const point = els.map.createSVGPoint();
+    point.x = mapPoint[0];
+    point.y = mapPoint[1];
     let bestFeature = null;
     let bestArea = Infinity;
-    currentFeatures.forEach((feature) => {
+    countryLayer.selectAll('.country-shape').each(function (feature) {
       if (!coordinateWithinBounds(coordinate, feature.__geoBounds)) return;
-      if (!d3Ref.geoContains(feature, coordinate)) return;
-      const area = feature.__geoArea || Math.abs(d3Ref.geoArea(feature));
-      if (area < bestArea) {
-        bestArea = area;
+      const bounds = feature.__screenBounds;
+      if (point.x < bounds.x || point.x > bounds.x + bounds.width ||
+          point.y < bounds.y || point.y > bounds.y + bounds.height) return;
+      const contains = typeof this.isPointInFill === 'function'
+        ? this.isPointInFill(point)
+        : d3Ref.geoContains(feature, coordinate);
+      if (!contains) return;
+      if (feature.__geoArea < bestArea) {
+        bestArea = feature.__geoArea;
         bestFeature = feature;
       }
     });
@@ -1117,6 +1128,8 @@
   function attachCountryEvents(selection) {
     selection
       .on('mouseenter', function (event, feature) {
+        if (pointerFrame !== null) cancelAnimationFrame(pointerFrame);
+        pointerFrame = null;
         setHoveredFeature(feature);
         showTooltip(event, feature);
       })
@@ -1294,9 +1307,13 @@
       }
       return;
     }
+    if (pointerFrame !== null) cancelAnimationFrame(pointerFrame);
+    pointerFrame = null;
+    hoveredFeatureId = '';
     const rect = els.mapFrame.getBoundingClientRect();
     mapWidth = Math.max(640, Math.round(rect.width || 1280));
     mapHeight = Math.max(440, Math.round(rect.height || 680));
+    lastMapSize = `${mapWidth}x${mapHeight}`;
     mapSvg.attr('viewBox', `0 0 ${mapWidth} ${mapHeight}`);
     mapSvg.attr('preserveAspectRatio', 'xMidYMid meet');
     mapSvg.selectAll('*').remove();
@@ -1321,6 +1338,8 @@
       .attr('tabindex', 0)
       .attr('aria-label', (feature) => feature.__geoName)
       .attr('vector-effect', 'non-scaling-stroke');
+
+    visibleCountries.each(function (feature) { feature.__screenBounds = this.getBBox(); });
 
     // Keyboard selection remains available on every country outline.
     visibleCountries.on('keydown', function (event, feature) {
@@ -1366,7 +1385,7 @@
         if (mapRoot) mapRoot.attr('transform', event.transform);
         // Counteract the map transform so the markers shrink on screen as land grows.
         const scale = event.transform.k;
-        markers.attr('r', Math.max(2.6, 3.8 / Math.pow(scale, 0.2)) / scale);
+        markers.attr('r', Math.max(3.25, 3.8 / Math.pow(scale, 0.12)) / scale);
       });
     mapSvg.call(zoomBehavior).on('dblclick.zoom', null);
 
@@ -1375,10 +1394,15 @@
     mapSvg
       .on('pointermove.country-hit-test', (event) => {
         if (event.target && event.target.closest && event.target.closest('.country-marker')) return;
-        const feature = findCountryAtPointer(event);
-        setHoveredFeature(feature);
-        if (feature) showTooltip(event, feature);
-        else hideTooltip();
+        pendingPointer = event;
+        if (pointerFrame !== null) return;
+        pointerFrame = requestAnimationFrame(() => {
+          pointerFrame = null;
+          const feature = findCountryAtPointer(pendingPointer);
+          setHoveredFeature(feature);
+          if (feature) showTooltip(pendingPointer, feature);
+          else hideTooltip();
+        });
       })
       .on('click.country-hit-test', (event) => {
         if (event.target && event.target.closest && event.target.closest('.country-marker')) return;
@@ -1386,6 +1410,8 @@
         if (feature) handleCountryClick(feature);
       })
       .on('pointerleave.country-hit-test', () => {
+        if (pointerFrame !== null) cancelAnimationFrame(pointerFrame);
+        pointerFrame = null;
         setHoveredFeature(null);
         hideTooltip();
       });
@@ -1438,7 +1464,9 @@
     const resize = () => {
       if (resizeTimeout) window.clearTimeout(resizeTimeout);
       resizeTimeout = window.setTimeout(() => {
-        if (allFeatures.length) renderMap();
+        const rect = els.mapFrame.getBoundingClientRect();
+        const size = `${Math.max(640, Math.round(rect.width || 1280))}x${Math.max(440, Math.round(rect.height || 680))}`;
+        if (allFeatures.length && size !== lastMapSize) renderMap();
       }, 120);
     };
     window.addEventListener('resize', resize, { passive: true });

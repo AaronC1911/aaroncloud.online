@@ -52,7 +52,7 @@
   color: #fff;
   background: #293a58;
   border-color: #8799b9;
-  animation: geoTabWobble .75s ease-in-out;
+
   transform: translateY(-2px);
 }
 .geo-tab.is-active,
@@ -253,8 +253,8 @@
   animation: targetCountryPulse .72s ease-in-out infinite alternate;
 }
 @keyframes targetCountryPulse {
-  from { opacity: .72; filter: drop-shadow(0 0 1px #fff); }
-  to { opacity: 1; filter: drop-shadow(0 0 8px #fff); }
+  from { opacity: .72;  }
+  to { opacity: 1;  }
 }
 .map-controls {
   position: absolute;
@@ -268,7 +268,7 @@
   border: 1px solid #dcecff88;
   border-radius: 8px;
   box-shadow: 0 3px 14px #10243d35;
-  backdrop-filter: blur(8px);
+
 }
 .map-controls button {
   min-width: 34px;
