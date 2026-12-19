@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Slipstream — AaronCloud</title>
+  <link rel="stylesheet" href="racing/style.css">
+</head>
+<body>
+  <canvas id="world" aria-label="Race course"></canvas>
+  <main id="menu">
+    <header>
+      <a href="games.html">‹ &nbsp; Games</a>
+      <div class="balance"><i class="coin"></i><b id="wallet">0</b> coins</div>
+    </header>
+    <div class="panel">
+      <h1>SLIP<span>STREAM</span></h1>
+      <nav aria-label="Main menu">
+        <button data-tab="play">Play</button>
+        <button data-tab="tracks">Tracks</button>
+        <button data-tab="garage">Garage</button>
+        <button data-tab="settings">Settings</button>
+      </nav>
+      <div id="page"></div>
+      <p id="notice" role="status"></p>
+    </div>
+  </main>
+  <div id="hud" hidden>
+    <div class="timing">
+      <div><small>Time</small><strong id="clock"></strong></div>
+      <div><small>Target</small><strong id="target"></strong></div>
+    </div>
+    <div class="progress"><div id="distance"></div></div>
+    <button id="pause" aria-label="Pause race">II</button>
+    <div class="speed"><b id="speed">0</b> km/h</div>
+    <div id="cue"></div>
+    <div id="countdown"></div>
+    <div id="touch">
+      <button data-input="left" aria-label="Steer left">◀</button>
+      <button data-input="right" aria-label="Steer right">▶</button>
+      <button data-input="brake">Brake</button>
+      <button data-input="gas">Gas</button>
+    </div>
+  </div>
+  <div id="overlay" hidden>
+    <section role="dialog" aria-modal="true" aria-labelledby="headline" id="dialog"></section>
+  </div>
+  <script src="racing/model.js"></script>
+  <script src="racing/scene.js"></script>
+  <script src="racing/game.js"></script>
+</body>
+</html>

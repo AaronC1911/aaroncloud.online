@@ -1,0 +1,319 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const {cars,tracks} = Rally;
+  const storageKey = 'aaroncloud.slipstream.v1';
+  const profile = {
+    coins:0, car:0, owned:[0,1], best:[], track:0,
+    low:true, sound:true, motion:!matchMedia('(prefers-reduced-motion: reduce)').matches
+  };
+  function save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(profile));
+    } catch {
+      $('notice').textContent='Storage unavailable. Progress lasts for this visit.';
+    }
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && Array.isArray(saved.best) && Array.isArray(saved.owned)) Object.assign(profile,saved);
+  } catch {
+    $('notice').textContent='Saved progress unavailable.';
+  }
+  function unlocked(i) {
+    return i===0 || (profile.best[i-1] || Infinity) < tracks[i-1].target;
+  }
+  if (!tracks[profile.track] || !unlocked(profile.track)) profile.track=0;
+  if (!cars[profile.car] || !profile.owned.includes(profile.car)) profile.car=0;
+  const canvas=$('world');
+  const sprites=cars.map(car=>[Scene.carSprite(car,false),Scene.carSprite(car,true)]);
+  let track, points, scenery, state, phase='menu', tab='play', preview=profile.car;
+  let lastFrame=0, lastDraw=0, countdown=0, flight=0, carry=0;
+  let audio, engine, volume;
+  const input={left:false,right:false,gas:false,brake:false};
+  const bindings={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',
+    ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
+  const two=n=>String(n).padStart(2,'0');
+  function time(seconds) {
+    if (seconds==null) return '—';
+    const ticks=Math.floor(seconds*100);
+    return two(Math.floor(ticks/6000))+':'+two(Math.floor(ticks/100)%60)+'.'+two(ticks%100);
+  }
+  function resize() {
+    const scale=Math.min(1,(profile.low?880:1400)/innerWidth,(profile.low?600:900)/innerHeight);
+    canvas.width=Math.round(innerWidth*scale);
+    canvas.height=Math.round(innerHeight*scale);
+    lastDraw=0;
+  }
+  function loadTrack() {
+    track=tracks[profile.track];
+    points=Rally.course(track);
+    scenery=Scene.build(track,points);
+    state=Rally.start();
+    flight=0;
+    lastDraw=0;
+  }
+  function initAudio() {
+    if (!profile.sound || !window.AudioContext) return;
+    if (!audio) {
+      audio=new AudioContext();
+      engine=audio.createOscillator();
+      volume=audio.createGain();
+      volume.gain.value=0;
+      engine.type='triangle';
+      engine.connect(volume).connect(audio.destination);
+      engine.start();
+    }
+    audio.resume().catch(()=>{});
+  }
+  function updateAudio() {
+    if (!audio) return;
+    const on=phase==='race' && profile.sound;
+    volume.gain.setTargetAtTime(on?(input.gas?.065:.032):0,audio.currentTime,.05);
+    const gear=Math.floor(state.speed/12);
+    engine.frequency.setTargetAtTime(54+state.speed*1.5+(state.speed-gear*12)*5,audio.currentTime,.055);
+  }
+  function displayCar(index) {
+    const picture=$('carImage');
+    picture.width=440;
+    picture.height=240;
+    picture.getContext('2d').drawImage(sprites[index][0],0,0);
+  }
+  function button(action,label,style='secondary',disabled=false) {
+    return '<button class="'+style+'" data-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+  }
+  function times(labels) {
+    return '<div class="times">'+labels.map(([name,value])=>'<div><small>'+name+'</small><strong>'+value+'</strong></div>').join('')+'</div>';
+  }
+  function renderMenu() {
+    $('wallet').textContent=profile.coins.toLocaleString();
+    document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
+    const page=$('page');
+    if (tab==='play') {
+      page.innerHTML='<div class="label">Time trial &nbsp; / &nbsp; Track '+two(track.index+1)+' of 10</div>'+
+        '<h2>'+track.name+'</h2>'+times([['Distance',(track.length/1000).toFixed(2)+' km'],['Target',time(track.target)],['Best',time(profile.best[track.index])]])+
+        button('garage','<canvas id="carImage"></canvas><b>'+cars[profile.car].name+'</b> Change car &nbsp; ›','selection')+
+        button('start','Start run <span>➜</span>','primary')+
+        '<div class="keys"><span><kbd>W</kbd> Gas</span><span><kbd>A</kbd> <kbd>D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>Esc</kbd> Pause</span></div>';
+      displayCar(profile.car);
+    } else if (tab==='tracks') {
+      page.innerHTML='<div class="track-list">'+tracks.map((t,i)=>{
+        const open=unlocked(i);
+        const info=open?(profile.best[i]?'Best '+time(profile.best[i]):'Target '+time(t.target)):'Beat track '+two(i);
+        return button('track-'+i,'<em>'+two(i+1)+'</em><span><b>'+t.name+'</b><small>'+info+'</small></span>',i===track.index?'active':'',!open);
+      }).join('')+'</div><p class="help">Finish below the target time to open the next track.</p>';
+    } else if (tab==='garage') {
+      const car=cars[preview], owned=profile.owned.includes(preview);
+      const selected=preview===profile.car;
+      function stat(name,value,max,unit) {
+        return '<div class="stat">'+name+'<meter max="'+max+'" value="'+value+'"></meter><span>'+value+' '+unit+'</span></div>';
+      }
+      const label=selected?'Selected':owned?'Select car':'Unlock · '+car.price+' coins';
+      page.innerHTML='<div class="garage"><div class="actions">'+button('prev','‹','arrow')+
+        '<h3>'+car.name+'</h3>'+button('next','›','arrow')+'</div><canvas id="carImage"></canvas>'+
+        stat('Top speed',car.speed,220,'km/h')+stat('Acceleration',car.acceleration,10,'m/s²')+stat('Grip',car.grip,13,'m/s²')+
+        button('select',label,'primary',selected || (!owned && profile.coins<car.price))+'</div>'+
+        '<p class="help">Faster times earn more coins. Unlocking a car also selects it.</p>';
+      displayCar(preview);
+    } else {
+      page.innerHTML=button('low','Graphics <b>'+(profile.low?'Performance · 30 FPS':'Detail · 60 FPS')+'</b>','row')+
+        button('sound','Engine sound <b>'+(profile.sound?'On':'Off')+'</b>','row')+
+        button('motion','Menu flyover <b>'+(profile.motion?'On':'Off')+'</b>','row')+
+        '<p class="help">Use WASD or the arrow keys to drive. Brake before tight turns. Press Esc to pause or R to restart. Touch controls appear on phones and tablets.</p>'+
+        '<p class="help">Progress saves in this browser. Performance mode lowers resolution and draw distance.</p>';
+    }
+    lastDraw=0;
+  }
+
+  function clearInput() {
+    for(const key in input) input[key]=false;
+  }
+  function goMenu() {
+    phase='menu';
+    tab='play';
+    clearInput();
+    updateAudio();
+    $('hud').hidden=$('overlay').hidden=true;
+    $('menu').hidden=false;
+    renderMenu();
+  }
+  function start() {
+    clearInput();
+    state=Rally.start();
+    phase='countdown';
+    countdown=3;
+    lastFrame=performance.now();
+    carry=0;
+    $('menu').hidden=$('overlay').hidden=true;
+    $('hud').hidden=false;
+    $('target').textContent=time(track.target);
+    $('countdown').textContent='3';
+    updateHud();
+    initAudio();
+    updateAudio();
+    document.activeElement.blur();
+  }
+  function dialog(title,content) {
+    $('dialog').innerHTML='<div class="label">'+track.name+' &nbsp; / &nbsp; '+cars[profile.car].name+'</div><h2 id="headline">'+title+'</h2>'+content;
+    $('overlay').hidden=false;
+    $('dialog').querySelector('button').focus();
+  }
+  function pause() {
+    if (phase!=='race' && phase!=='countdown') return;
+    phase='paused';
+    clearInput();
+    updateAudio();
+    $('countdown').textContent='';
+    dialog('Paused',button('resume','Resume','primary')+'<div class="actions">'+button('retry','Restart')+button('menu','Main menu')+'</div>');
+  }
+  function finish() {
+    phase='result';
+    clearInput();
+    updateAudio();
+    const previous=profile.best[track.index];
+    const record=!previous || state.time<previous;
+    const passed=state.time<track.target;
+    const earned=Rally.reward(track,state.time);
+    const next=tracks[track.index+1];
+    if (record) profile.best[track.index]=state.time;
+    profile.coins+=earned;
+    save();
+    const title=!previous?'First finish':record?'New personal best':'Run complete';
+    let message=passed?'Target beaten. ':'Target missed by '+(state.time-track.target).toFixed(2)+' s. ';
+    if (passed && next) message+=next.name+' is open.';
+    if (passed && !next) message+='All ten tracks cleared!';
+    if (!record) message+=' Best time stands.';
+    dialog(title,times([['Time',time(state.time)],['Target',time(track.target)],['Best',time(profile.best[track.index])]])+
+      '<p>'+message+'</p><b><i class="coin"></i> +'+earned+' coins</b>'+
+      '<div class="actions">'+(passed && next?button('advance','Next track','primary'):'')+
+      button('retry','Retry',passed && next?'secondary':'primary')+'</div>'+button('menu','Main menu'));
+  }
+  function chooseTrack(index) {
+    if (!tracks[index] || !unlocked(index)) return;
+    profile.track=index;
+    save();
+    loadTrack();
+    goMenu();
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.id==='pause') return pause();
+    const action=b.dataset.action;
+    if (phase==='paused' || phase==='result') {
+      if (action==='resume') {
+        phase=countdown>0?'countdown':'race';
+        lastFrame=performance.now();
+        $('overlay').hidden=true;
+      }
+      if (action==='retry') start();
+      if (action==='advance') chooseTrack(track.index+1);
+      if (action==='menu') goMenu();
+      return;
+    }
+    if (phase!=='menu') return;
+    if (b.dataset.tab || action==='garage') {
+      tab=b.dataset.tab || 'garage';
+      preview=profile.car;
+    } else if (action==='start') return start();
+    else if (action?.startsWith('track-')) return chooseTrack(Number(action.slice(6)));
+    else if (action==='prev' || action==='next') preview=(preview+(action==='next'?1:-1)+cars.length)%cars.length;
+    else if (action==='select') {
+      if (!profile.owned.includes(preview)) {
+        if (profile.coins<cars[preview].price) return;
+        profile.coins-=cars[preview].price;
+        profile.owned.push(preview);
+      }
+      profile.car=preview;
+      save();
+      tab='play';
+    } else if (['low','sound','motion'].includes(action)) {
+      profile[action]=!profile[action];
+      if (action==='low') resize();
+      save();
+    } else return;
+    renderMenu();
+  });
+
+  for(const b of document.querySelectorAll('[data-input]')) {
+    b.addEventListener('pointerdown',e=>{
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      input[b.dataset.input]=true;
+    });
+    b.addEventListener('lostpointercapture',()=>{input[b.dataset.input]=false;});
+  }
+  window.addEventListener('keydown',e=>{
+    if (e.code==='Escape' && phase==='paused') return $('dialog').querySelector('[data-action="resume"]').click();
+    if (phase!=='race' && phase!=='countdown') return;
+    if (bindings[e.code]) {
+      e.preventDefault();
+      input[bindings[e.code]]=true;
+    }
+    if (!e.repeat && e.code==='Escape') pause();
+    if (!e.repeat && e.code==='KeyR') start();
+  });
+  window.addEventListener('keyup',e=>{if(bindings[e.code])input[bindings[e.code]]=false;});
+  window.addEventListener('blur',pause);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+  window.addEventListener('resize',resize);
+
+  function updateHud() {
+    $('clock').textContent=time(state.time);
+    $('speed').textContent=Math.round(state.speed*3.6);
+    $('distance').style.width=(state.s/track.length*100)+'%';
+    const bend=track.bends.find(b=>b.end>state.s+5);
+    let cue='';
+    if (bend && bend.start-state.s < Math.max(60,state.speed*3)) {
+      const safe=Math.floor(Math.sqrt(Math.abs(bend.radius)*cars[profile.car].grip)*3.6);
+      const arrow=bend.radius<0?'◀':'▶';
+      cue=arrow+' '+Math.min(cars[profile.car].speed,safe)+' km/h';
+    }
+    $('cue').textContent=state.edge?'Off road':cue;
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const elapsed=Math.max(0,(now-lastFrame)/1000);
+    lastFrame=now;
+    if (document.hidden) return;
+    if (phase==='menu' && profile.motion) flight+=Math.min(elapsed,.1);
+    if (phase==='countdown') {
+      countdown-=elapsed;
+      $('countdown').textContent=String(Math.ceil(countdown));
+      if (countdown<=0) {
+        phase='race';
+        $('countdown').textContent='';
+        carry=-countdown;
+      }
+    } else if (phase==='race') {
+      if (elapsed>.5) return pause();
+      carry+=elapsed;
+    }
+    while (phase==='race' && carry>=1/60) {
+      Rally.step(state,track,points,cars[profile.car],input,1/60);
+      carry-=1/60;
+      if(state.s>=track.length) finish();
+    }
+    const menu=phase==='menu';
+    if (lastDraw && (phase==='paused' || (menu && !profile.motion))) return;
+    if (lastDraw && phase==='result' && $('distance').style.width==='100%') return;
+    const fps=menu?24:profile.low?30:60;
+    if (lastDraw && now-lastDraw<1000/fps-1) return;
+    lastDraw=now;
+    let view=state;
+    if (menu) {
+      const s=(flight*19+115)%track.length;
+      view={s,offset:0,steer:0,braking:false};
+    } else {
+      updateHud();
+      updateAudio();
+    }
+    const sprite=sprites[menu && tab==='garage'?preview:profile.car][Number(view.braking)];
+    Scene.draw(canvas,track,points,scenery,view,sprite,menu?flight:null,profile.low);
+  }
+  resize();
+  loadTrack();
+  renderMenu();
+  requestAnimationFrame(frame);
+})();
