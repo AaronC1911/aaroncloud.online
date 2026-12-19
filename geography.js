@@ -1366,7 +1366,7 @@
         if (mapRoot) mapRoot.attr('transform', event.transform);
         // Counteract the map transform so the markers shrink on screen as land grows.
         const scale = event.transform.k;
-        markers.attr('r', Math.max(1.35, 3 / Math.sqrt(scale)) / scale);
+        markers.attr('r', Math.max(2.6, 3.8 / Math.pow(scale, 0.2)) / scale);
       });
     mapSvg.call(zoomBehavior).on('dblclick.zoom', null);
 
