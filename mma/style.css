@@ -1,0 +1,554 @@
+@font-face {
+  font-family: Barlow;
+  src: url(../racing/barlow.woff2) format('woff2');
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+:root {
+  --lime: #d0fb48;
+  --ink: #090e19;
+  --fog: #b8c5dc;
+}
+body {
+  margin: 0;
+  background: #080e1a;
+}
+body:before {
+  display: none;
+}
+[hidden] {
+  display: none !important;
+}
+#ring {
+  height: calc(100dvh - 73px);
+  min-height: 520px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #090e19;
+  color: #f6f8ff;
+  font:
+    500 15px/1.4 system-ui,
+    sans-serif;
+}
+#arena,
+#menu,
+#hud,
+#error {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#menu,
+#error {
+  overflow: auto;
+  display: flex;
+  padding: clamp(20px, 4vw, 72px) 6%;
+  background:
+    linear-gradient(
+      90deg,
+      #060b16 1%,
+      #080d19f5 22%,
+      #080d1970 50%,
+      transparent 74%
+    ),
+    linear-gradient(0deg, #070c19aa, transparent 36%);
+}
+#menu.sheet,
+#error {
+  background: #060b16bc;
+  justify-content: center;
+}
+#menu section,
+#error section {
+  margin: auto 0;
+  width: min(405px, 100%);
+}
+#menu.sheet section {
+  width: min(750px, 100%);
+  padding: clamp(18px, 3vw, 40px);
+  background: linear-gradient(130deg, #162039, #0c1323);
+  border: 1px solid #46546e;
+  border-top: 3px solid var(--lime);
+  box-shadow: 0 24px 70px #02050cc4;
+}
+#ring h1,
+#ring h2,
+#ring h3,
+#ring p {
+  margin: 0;
+}
+#ring h1,
+#ring h2,
+#ring h3,
+#ring #timer,
+.big,
+#ring .primary,
+#ring .choice b {
+  font:
+    italic 700 clamp(40px, 5.8vw, 82px) / 0.98 Barlow,
+    Impact,
+    sans-serif;
+  letter-spacing: -0.018em;
+  text-transform: uppercase;
+}
+#ring h1 {
+  font-size: clamp(76px, min(9.7vw, 15vh), 156px);
+  margin: 5px 0 22px -4px;
+  line-height: 0.92;
+}
+#ring h1 em {
+  color: var(--lime);
+}
+#ring h2 {
+  font-size: clamp(37px, 4vw, 58px);
+  margin: 4px 0 16px;
+}
+#ring h3,
+#ring .choice b {
+  font-size: 25px;
+  letter-spacing: 0.012em;
+}
+#ring p {
+  margin: 7px 0 14px;
+  color: var(--fog);
+}
+#ring .tag,
+.muted,
+#hints,
+.gauges,
+#tools button,
+#callout,
+.trait {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.105em;
+  text-transform: uppercase;
+}
+#ring .tag {
+  color: var(--lime);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.tag:before {
+  content: '';
+  display: inline-block;
+  width: 25px;
+  height: 15px;
+  transform: skew(-18deg);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--lime) 0 6px,
+    transparent 6px 9px
+  );
+}
+#ring button,
+#ring select,
+#ring input:not([type='range']) {
+  border: 1px solid #46536a;
+  background: #121c2ef5;
+  color: #f2f5ff;
+  padding: 11px 14px;
+  min-height: 43px;
+  font: inherit;
+  border-radius: 4px;
+  touch-action: manipulation;
+}
+#ring button {
+  font-weight: 720;
+  text-align: left;
+}
+#ring button:hover,
+#ring button:focus-visible,
+#ring button.on {
+  background: #27354e;
+  border-color: var(--lime);
+  color: white;
+}
+#ring button:active,
+#ring button.active {
+  color: var(--lime);
+  transform: translateY(1px);
+}
+#ring button:disabled {
+  opacity: 0.47;
+  cursor: default;
+}
+#ring button.primary {
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 26px;
+  padding: 15px 21px;
+  border: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  letter-spacing: 0.014em;
+}
+#ring button.primary:after {
+  content: '⟶';
+  font: 700 24px/1 system-ui;
+}
+#ring button.primary:hover {
+  background: #e2ff88;
+}
+.stack,
+.grid,
+.row,
+.bottom,
+.setting {
+  display: flex;
+  gap: 8px;
+}
+.stack {
+  flex-direction: column;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.row,
+.bottom,
+.setting {
+  align-items: center;
+  justify-content: space-between;
+}
+.bottom {
+  margin-top: 20px;
+}
+#ring .minor {
+  background: transparent;
+  border: 0;
+  text-align: center;
+  color: #c6d1e7;
+  font-size: 14px;
+}
+#ring .minor:hover {
+  color: var(--lime);
+}
+#ring .choice {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.choice small,
+.muted {
+  color: var(--fog);
+}
+.choice.on b,
+.trait strong,
+.lime {
+  color: var(--lime);
+}
+#ring .rank {
+  border-top: 1px solid #ffffff42;
+  padding-top: 15px;
+  margin-top: 19px;
+  color: #dae3f9;
+}
+#ring .setting {
+  padding: 6px 0;
+  min-height: 40px;
+}
+#ring select,
+#ring input {
+  width: 50%;
+  min-width: 0;
+  accent-color: var(--lime);
+}
+#ring input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+}
+#ring .build {
+  background: #0c1323ed;
+  border-left: 3px solid var(--lime);
+  padding: 20px;
+}
+#ring .build select {
+  padding: 5px 8px;
+  min-height: 30px;
+}
+#ring .build .setting {
+  min-height: 30px;
+  padding: 3px 0;
+}
+#stats,
+.note {
+  padding: 12px 0;
+  color: #c6d0e5;
+}
+.trait {
+  display: flex;
+  justify-content: space-between;
+  letter-spacing: 0.04em;
+  color: #b2bfd8;
+}
+kbd {
+  padding: 2px 6px;
+  border: 1px solid #61728c;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  color: white;
+  background: #293652;
+  font: bold 13px system-ui;
+}
+.reference {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 21px;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.reference div {
+  line-height: 1.85;
+}
+#hud {
+  pointer-events: none;
+  text-shadow: 0 1px 5px #080d1c;
+}
+.gauges {
+  position: absolute;
+  top: 19px;
+  left: 3.4%;
+  width: min(36%, 440px);
+  background: linear-gradient(105deg, #090e1cef, #1b263ec9);
+  padding: 12px 17px;
+  border-left: 5px solid #3594ff;
+  letter-spacing: 0.05em;
+}
+#right {
+  left: auto;
+  right: 3.4%;
+  text-align: right;
+  border-left: 0;
+  border-right: 5px solid #ff385b;
+}
+.gauges strong {
+  font:
+    italic 700 23px Barlow,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+.gauges small {
+  color: #c6cfe3;
+}
+.bar {
+  height: 6px;
+  margin: 4px 0;
+  background: #485169;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: white;
+  transform-origin: left;
+}
+#right .bar i {
+  transform-origin: right;
+}
+#ring #timer,
+#callout,
+#hints,
+#tools {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #090e1ceb;
+  padding: 8px 14px;
+  text-align: center;
+}
+#ring #timer {
+  top: 19px;
+  font-size: 37px;
+}
+#callout {
+  bottom: 13%;
+  color: var(--lime);
+  white-space: nowrap;
+}
+#callout:empty {
+  display: none;
+}
+#hints {
+  bottom: 5%;
+  width: max-content;
+  max-width: 90%;
+  letter-spacing: 0.04em;
+}
+#tools {
+  display: flex;
+  gap: 6px;
+  top: 76px;
+  padding: 0;
+  background: none;
+}
+#tools button {
+  font-size: 10px;
+  padding: 5px 8px;
+  min-height: 30px;
+  background: #090e1ceb;
+}
+#pad {
+  position: absolute;
+  bottom: 5px;
+  left: 4px;
+  right: 4px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  user-select: none;
+}
+#pad div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  align-self: end;
+}
+#pad button {
+  padding: 6px;
+  min-height: 34px;
+  font-size: 12px;
+  text-align: center;
+  pointer-events: auto;
+  background: #111b30d6;
+  touch-action: none;
+}
+#ring:has(#pad:not([hidden])) #hints {
+  bottom: auto;
+  top: 23%;
+}
+#ring:has(#pad:not([hidden])) #callout {
+  bottom: 27%;
+}
+@media (max-height: 630px) {
+  #ring:has(#pad:not([hidden])) #hints {
+    display: none;
+  }
+  #ring:has(#pad:not([hidden])) #callout {
+    bottom: auto;
+    top: 26%;
+    font-size: 10px;
+  }
+}
+#error {
+  background: #080d1af5;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (max-width: 800px), (max-aspect-ratio: 11/10) {
+  #menu:not(.sheet) {
+    background: linear-gradient(
+      0deg,
+      #080e1bf7 0%,
+      #080e1be8 36%,
+      transparent 95%
+    );
+    align-items: flex-end;
+    justify-content: center;
+    padding: 22px;
+  }
+  #menu:not(.sheet) section {
+    margin: auto 0 0;
+  }
+  #menu:not(.sheet):has(.build) {
+    align-items: start;
+  }
+  #ring h1 {
+    font-size: 72px;
+    margin-bottom: 11px;
+  }
+  #ring .rank {
+    margin-top: 7px;
+    padding-top: 6px;
+  }
+  #ring {
+    height: calc(100dvh - 66px);
+  }
+  #ring .gauges {
+    font-size: 10px;
+    padding: 6px;
+    width: 36%;
+    left: 1%;
+  }
+  #ring #right {
+    right: 1%;
+    left: auto;
+  }
+  .gauges strong {
+    font-size: 17px;
+  }
+  .gauges small {
+    display: none;
+  }
+  #ring #timer {
+    font-size: 27px;
+    padding: 6px;
+  }
+  #tools {
+    top: 62px;
+    flex-direction: column;
+  }
+  #tools button {
+    font-size: 9px;
+    padding: 4px;
+  }
+  #hints {
+    font-size: 10px;
+  }
+  .reference {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  header .nav {
+    min-height: 56px;
+    flex-wrap: nowrap;
+    padding: 9px 0;
+  }
+  header nav {
+    display: none;
+  }
+  #ring .choice b {
+    font-size: 21px;
+  }
+  #ring .choice {
+    padding: 9px;
+  }
+  #ring .choice small {
+    font-size: 11px;
+  }
+  #ring .setting {
+    font-size: 13px;
+  }
+  #pad button {
+    font-size: 10px;
+    padding: 4px;
+  }
+  #ring .build {
+    margin-top: 44vh !important;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  body:has(#menu[hidden]) header {
+    display: none;
+  }
+  #ring:has(#menu[hidden]) {
+    height: 100dvh;
+    min-height: 300px;
+  }
+  .gauges small,
+  #hints {
+    display: none;
+  }
+  #callout {
+    top: 31%;
+    bottom: auto;
+  }
+}
