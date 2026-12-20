@@ -1,5 +1,16 @@
 import * as T from './lib/three.module.min.js'
-import { vertices, triangles } from './athlete.js'
+import { bodyData } from './athlete.js?v=6'
+import { unpack, shortsMesh } from './equipment.js?v=6'
+const [vertices, triangles] = unpack(bodyData, 13)
+// Mindfront Aksel, CC0, color balanced and packed for custom skin tones.
+// https://static.makehumancommunity.org/assets/assetpacks/skins02.html
+const loader = typeof document === 'undefined' ? null : new T.TextureLoader()
+const skinMap = loader?.load(new URL('./skin.webp', import.meta.url).href)
+let poreMap
+function detailMap() {
+  if (!poreMap && loader) poreMap = loader.load(new URL('./pores.webp', import.meta.url).href)
+  return poreMap
+}
 import { irises } from './likeness.js?v=4'
 const V = (...a) => new T.Vector3(...a),
   bell = (x, r) => Math.exp(-(x * x) / (r * r))
@@ -7,14 +18,16 @@ const sides = [-1, 1],
   head = V(0, 1.64, 0.057),
   pel = V(0, 0.938, 0.007),
   ch = V(0, 1.4, 0.022)
-const ball = new T.SphereGeometry(1, 10, 7)
+
 export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
   const g = new T.BufferGeometry(),
     pos = [],
+    uv = [],
+    rest = [],
     indices = [],
     weights = [],
     colors = []
-  const f = (k) => (b[k] || 0) * 0.00007
+  const f = (k) => T.MathUtils.clamp(b[k] || 0, -100, 100) * 0.000048
   const tone = new T.Color(skin),
     ink = new T.Color(hair),
     brown = new T.Color('#221719')
@@ -25,10 +38,12 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
     eyeZ = 0.0725 - f('Eyedepth') * 0.5
   const muscle = b.muscle / 100,
     fat = (b.fat - 14) / 26
-  for (let j = 0; j < vertices.length; j += 11) {
+  for (let j = 0; j < vertices.length; j += 13) {
     let x = vertices[j] / 10000,
       y = vertices[j + 1] / 10000,
       z = vertices[j + 2] / 10000
+    uv.push(vertices[j + 11] / 10000, vertices[j + 12] / 10000)
+    rest.push(x, y, z)
     const X = Math.abs(x),
       i = Math.sign(x),
       c = tone.clone(),
@@ -47,14 +62,25 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
         nose = bell(x, 0.016) * bell(h + 0.034, 0.026),
         lip = bell(x, 0.027) * bell(h + 0.069, 0.012)
       if (front) {
-        x +=
-          i *
-          (jaw * (f('Jawwidth') + f('Jawdefinition') * 0.5 + f('Jowls') * 0.45) +
-            chin * (f('Chinwidth') + f('Chinshape') * 0.4) +
-            f('Cheekbonewidth') * cheek +
-            eye * (f('Eyespacing') + (X - 0.03) * f('Eyesize') * 23) +
-            nose * (f('Nosewidth') + f('Nostrilflare') * 0.5 + f('Bridgewidth') * 0.4) +
-            lip * f('Mouthwidth'))
+        // Positive scales make the centerline invariant, even with all sliders at minimum.
+        const wing = bell(X - 0.013, 0.009) * bell(h + 0.045, 0.007)
+        const bridge = bell(x, 0.012) * bell(h + 0.016, 0.017)
+        const shift =
+          jaw * (f('Jawwidth') + f('Jawdefinition') * 0.48 + f('Jowls') * 0.33) +
+          chin * (f('Chinwidth') + f('Chinshape') * 0.35) +
+          f('Cheekbonewidth') * cheek +
+          eye * (f('Eyespacing') + (X - 0.03) * f('Eyesize') * 18) +
+          lip * f('Mouthwidth')
+        x *=
+          1 +
+          T.MathUtils.clamp(
+            shift / Math.max(0.023, X) +
+              nose * f('Nosewidth') * 41 +
+              bridge * f('Bridgewidth') * 28 +
+              wing * f('Nostrilflare') * 26,
+            -0.29,
+            0.32,
+          )
         y +=
           jaw * f('Jawangle') -
           chin * f('Chinlength') +
@@ -68,13 +94,19 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
           jaw * f('Jawposition') +
           cheek * (f('Cheekbones') + f('Cheekfullness')) +
           eye * (eyeZ - 0.0725 + f('Innercornerfold') * 0.2) +
-          nose * (f('Noseprojection') + f('Nosebridge') * 0.46 + f('Nosetip') * 0.6) +
-          lip * (f('Lipprojection') + f('Lipfullness') + (h < -0.069 ? f('Lowerlip') : f('Upperlip'))) +
+          nose * (f('Noseprojection') + f('Nosetip') * 0.45) +
+          bridge * f('Nosebridge') * 0.52 +
+          wing * f('Nostrilflare') * 0.26 +
+          lip *
+            (f('Lipprojection') +
+              f('Lipfullness') * 0.44 +
+              T.MathUtils.lerp(f('Lowerlip'), f('Upperlip'), T.MathUtils.smoothstep(h, -0.076, -0.062)) *
+                0.45) +
           bell(h - 0.04, 0.027) * f('Forehead') +
           bell(h - 0.017, 0.009) * f('Browridge')
         c.multiplyScalar(
           1 -
-            0.38 * eye -
+            0.13 * eye -
             0.23 * bell(h + 0.067, 0.0028) * bell(x, 0.023) -
             (0.12 + f('Undertheeyes') * 12) * bell(h + 0.012, 0.009) * bell(X - 0.03, 0.018) -
             (0.12 + f('Lidcrease') * 12) * bell(h - 0.008, 0.005) -
@@ -88,8 +120,10 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
           c.set(accent)
       }
       if (side) {
-        x += i * (f('Earangle') + f('Earsize') * 0.6 + f('Cauliflowerear') * 0.5)
-        y += f('Earheight') + f('Eartilt') * h * 10 - f('Earlobes') * jaw
+        const ease =
+          T.MathUtils.smoothstep(X, 0.064, 0.081) * (1 - T.MathUtils.smoothstep(z, 0.079, 0.1))
+        x += i * ease * (f('Earangle') + f('Earsize') * 0.6 + f('Cauliflowerear') * 0.5)
+        y += ease * (f('Earheight') + f('Eartilt') * h * 10 - f('Earlobes') * jaw)
       }
       if (
         b.hair &&
@@ -122,7 +156,7 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
         }
       }
       x *= 1 + bell(h - 0.04, 0.02) * f('Temples') * 10 + f('Headshape') * h * 80
-      z += z < 0.02 ? -f('Backofhead') : 0
+      z -= f('Backofhead') * (1 - T.MathUtils.smoothstep(z, 0.004, 0.044))
       if (y > 1.5 && y < 1.53 && z > 0.096) c.multiplyScalar(0.83)
       const blend = Math.min(1, (y - 1.49) * 20)
       x *= 1 + blend * (width * 1.1 - 1)
@@ -131,6 +165,8 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
     } else {
       const arm = [3, 4, 9, 10].includes(bone),
         leg = [5, 6, 11, 12].includes(bone)
+      // Fade both deformations at the shoulder seam where the dominant bone changes.
+      const sleeve = T.MathUtils.smoothstep(X, 0.155, 0.276)
       if (arm || leg) {
         const start = arm ? V(i * 0.188, 1.4, 0.021) : V(i * 0.11, 0.933, -0.004),
           mid = arm ? V(i * 0.355, 1.208, 0.019) : V(i * 0.153, 0.507, 0.031),
@@ -140,13 +176,13 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
           p = V(x, y, z),
           q = axis.closestPointToPoint(p, true, V())
         p.sub(q)
-          .multiplyScalar(0.92 + 0.29 * muscle + 0.14 * fat)
+          .multiplyScalar(1 + (arm ? sleeve : 1) * (-0.08 + 0.29 * muscle + 0.14 * fat))
           .add(q)
         x = p.x
         y = p.y
         z = p.z
-        if (leg && y > (b.pattern === 3 ? 0.78 : 0.705)) {
-          const t = Math.min(1, (y - (b.pattern === 3 ? 0.78 : 0.705)) * 35)
+        if (leg && y > (b.pattern === 3 ? 0.75 : 0.648)) {
+          const t = Math.min(1, (y - (b.pattern === 3 ? 0.75 : 0.648)) * 29)
           x += (q.x - x) * t * 0.4
           z += (q.z - z) * t * 0.4
           c.lerp(new T.Color(shorts), t)
@@ -159,11 +195,23 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
         )
           c.lerp(brown, 0.83)
       } else if (y > 0.94) {
-        if (y < 1.015) c.set(shorts)
+        if (y < 1.026) {
+          c.set(shorts)
+          const tuck = T.MathUtils.smoothstep(1.036 - y, 0, 0.05)
+          x *= 1 - 0.19 * tuck
+          z *= 1 - 0.22 * tuck
+        }
         const waist = bell(y - 1.09, 0.19),
           pec = bell(y - 1.316, 0.074)
-        x *= 1 + (0.22 * fat + 0.035) * waist + (0.095 * muscle + b.shoulders * 0.008) * pec
-        z += (z - 0.026) * (0.28 * muscle + 0.49 * fat * waist)
+        const chestMask =
+          1 - T.MathUtils.smoothstep(X, 0.105, 0.187) * T.MathUtils.smoothstep(y, 1.164, 1.27)
+        x *=
+          1 + ((0.22 * fat + 0.035) * waist + (0.095 * muscle + b.shoulders * 0.008) * pec) * chestMask
+        z +=
+          (z - 0.026) *
+          (0.28 * muscle + 0.49 * fat * waist) *
+          chestMask *
+          T.MathUtils.smoothstep(1.49 - y, 0, 0.09)
         if (z > 0.08) {
           const cuts =
             bell(x, 0.009) +
@@ -186,9 +234,11 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
     pos.push(x, y, z)
     colors.push(c.r, c.g, c.b)
   }
-  g.setIndex(triangles)
+  g.setIndex(new T.BufferAttribute(triangles, 1))
   for (const [key, data, n] of [
     ['position', pos, 3],
+    ['uv', uv, 2],
+    ['basePoint', rest, 3],
     ['color', colors, 3],
     ['skinWeight', weights, 4],
     ['skinIndex', indices, 4],
@@ -198,18 +248,57 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
       key === 'skinIndex' ? new T.Uint16BufferAttribute(data, n) : new T.Float32BufferAttribute(data, n),
     )
   g.computeVertexNormals()
-  const mesh = new T.SkinnedMesh(g, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }))
+  const mesh = new T.SkinnedMesh(
+    g,
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.54, map: skinMap || null }),
+  )
   // Rest-space shading moves with the skin, including during replays.
+  const brows = new T.Vector4(
+    0.032 + f('Browgap'),
+    1.656 + f('Browheight'),
+    0.021 + f('Browlength'),
+    0.0036 + b.brow * 0.0005 + f('Browthickness') * 0.29,
+  )
+  const shape = new T.Vector2(0.003 + f('Browarch'), 0.003 + b.brow * 0.001 + f('Browangle'))
   mesh.material.onBeforeCompile = (shader) => {
+    shader.uniforms.brows = { value: brows }
+    shader.uniforms.shape = { value: shape }
+    shader.uniforms.dye = { value: ink }
+
     shader.vertexShader =
-      'varying vec3 rest;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n rest=position;')
+      'attribute vec3 basePoint; varying vec3 rest;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n rest=basePoint;')
     shader.fragmentShader =
-      'varying vec3 rest;\n' +
-      shader.fragmentShader.replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+      'uniform vec4 brows; uniform vec2 shape; uniform vec3 dye;varying vec3 rest;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <normal_fragment_maps>',
+          // Blue is roughness. Reconstruct tangent-space Z from the other channels.
+          T.ShaderChunk.normal_fragment_maps.replace(
+            'mapN.xy *= normalScale;',
+            'mapN.z = sqrt(max(.001,1.-dot(mapN.xy,mapN.xy))); mapN.xy *= normalScale;',
+          ),
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+#ifdef USE_NORMALMAP
+ roughnessFactor=clamp(texture2D(normalMap,vNormalMapUv).b*.64,.34,.62);
+#endif`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
  vec2 p=vec2(abs(rest.x),rest.y);
+ if(rest.z>.117 && p.y>1.62){
+ float u=(p.x-brows.x)/brows.z;
+ float arch=brows.y+shape.x*(1.-u*u)+shape.y*u;
+ float h=(p.y-arch)/brows.w;
+ float strands=fract(sin(floor((p.x-p.y*.62)*1780.))*198.7);
+ float edge=abs(h)+.58*u*u+.5*max(u,0.)+.32*strands;
+ float mask=(1.-smoothstep(.79,1.22,edge)) * smoothstep(-1.13,-.93,u);
+ diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.53+strands),mask*.97);
+ }
  if(p.x<.206 && p.y>1.022 && p.y<1.45 && rest.z>.065){
  float cut=exp(-pow(p.x/.008,2.));
  float chest=1.253+1.8*(p.x-.079)*(p.x-.079);
@@ -219,7 +308,7 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
  diffuseColor.rgb*=1.-.16*cut-.34*(1.-smoothstep(.006,.013,nipple));
  }
  diffuseColor.rgb*=.974+.05*fract(sin(dot(floor(rest*640.),vec3(12.98,78.23,39.21)))*4375.3);`,
-      )
+        )
   }
   const bones = Array.from({ length: 15 }, () => new T.Bone())
   mesh.bind(new T.Skeleton(bones), new T.Matrix4())
@@ -227,33 +316,35 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
   mesh.normalizeSkinWeights()
   mesh.frustumCulled = false
   mesh.castShadow = true
+  mesh.receiveShadow = true
   root.add(mesh)
   face.scale.set(width * 1.1, length * 1.06, 1.05 + f('Skulllength') * 10)
+  const kit = shortsMesh(root, mesh.skeleton, b, shorts, accent)
+  // A single recessed corneal surface per socket, with the iris shaded in place.
+  const eyes = []
   for (const i of sides) {
-    const eye = new T.Group()
-    face.add(eye)
-    eye.position.set(i * eyeX, eyeY, eyeZ)
-    eye.rotation.y = i * 0.18
-    const r = 0.0155 + f('Eyesize') * 0.42
-    solid(eye, ball, '#e0d6c8', 0, 0, 0, r, r, r)
-    solid(eye, ball, irises[b.eyes], -i * 0.002, 0, r * 0.94, 0.0064, 0.0066, 0.0018)
-    solid(eye, ball, '#120e12', -i * 0.002, 0, r * 1.04, 0.0033, 0.0034, 0.0008)
-    solid(eye, ball, '#ffffff', -i * 0.002 - 0.002, 0.002, r * 1.08, 0.001, 0.001, 0.0006)
-    for (let j = 0; j < 2; j++) {
-      const a = solid(
-        face,
-        ball,
-        hair,
-        i * (eyeX - 0.007 + j * 0.021 + f('Browgap')),
-        eyeY + 0.015 + f('Browheight') + j * (0.002 + f('Browarch')),
-        0.098 - j * 0.006,
-        0.015 + f('Browlength') * 0.44,
-        0.0035 + b.brow * 0.0005 + f('Browthickness') * 0.25,
-        0.003,
-      )
-      a.rotation.y = i * (0.12 + j * 0.34)
-      a.rotation.z = i * ((j ? -0.16 : 0.19) + f('Browangle') * 24 + b.brow * 0.05)
+    const globe = new T.SphereGeometry(0.0149 + f('Eyesize') * 0.27, 24, 16)
+    const mat = new T.MeshStandardMaterial({ roughness: 0.24, color: '#e7d6c8' })
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.iris = { value: new T.Color(irises[b.eyes]) }
+      shader.vertexShader =
+        'varying vec3 gaze;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ngaze=normal;')
+      shader.fragmentShader =
+        'uniform vec3 iris; varying vec3 gaze;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+      float d=length(gaze.xy);
+      float striation=.81+.18*sin(atan(gaze.y,gaze.x)*54.+d*8.);
+      vec3 eye=mix(vec3(.004),iris*striation,smoothstep(.14,.17,d));
+      diffuseColor.rgb=mix(eye,diffuseColor.rgb,smoothstep(.38,.415,d))*(1.-.6*smoothstep(.0,.42,gaze.y));`,
+        )
     }
+    const eye = new T.Mesh(globe, mat)
+    eye.position.set(i * eyeX, eyeY, eyeZ)
+    face.add(eye)
+    eyes.push(eye)
   }
   // Map the Blender rest joints to the current simulation in fighter-local space.
   const bone = (n, a, b, c, d, r, scale = 1) => {
@@ -291,8 +382,16 @@ export function anatomy(root, face, b, skin, hair, accent, solid, ref, shorts) {
   }
   return {
     dispose() {
+      kit.material.dispose()
+      eyes.forEach((e) => e.material.dispose())
       mesh.skeleton.dispose()
       mesh.material.dispose()
+    },
+    quality(high) {
+      if (!!mesh.material.normalMap === high) return
+      mesh.material.normalMap = high ? detailMap() : null
+      mesh.material.normalScale.set(0.63, 0.63)
+      mesh.material.needsUpdate = true
     },
     update(p, rot) {
       const q = rot

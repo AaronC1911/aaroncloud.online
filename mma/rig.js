@@ -1,4 +1,5 @@
-import { anatomy } from './anatomy.js'
+import { anatomy } from './anatomy.js?v=6'
+import { fist } from './equipment.js?v=6'
 import * as T from './lib/three.module.min.js'
 import { clamp, moves, strikingSide } from './fight.js?v=4'
 const V = (...a) => new T.Vector3(...a),
@@ -65,7 +66,7 @@ function pose(a, time) {
   const hit = spec
     ? Math.sin(
         (Math.PI / 2) *
-          (a.phase < spec[0] ? v ** 1.72 : clamp(1 - (a.phase - spec[0]) / (spec[1] - spec[0]))),
+          (a.phase < spec[0] ? v ** 2.04 : clamp(1 - (a.phase - spec[0]) / (spec[1] - spec[0]))),
       )
     : 0
   const lead = a.lead ? -1 : 1,
@@ -92,7 +93,7 @@ function pose(a, time) {
     ? hit
     : 0
   const twist =
-    hand * punch * (m === 'overhand' ? 0.21 : 0.154) +
+    hand * punch * (m === 'overhand' ? 0.229 : 0.173) +
     lead * ((a.portrait || a.relax ? 0.005 : 0.05) - kick * 0.21)
   const leg = a.b.legs * 0.008,
     arm = 1 + a.b.arms * 0.01
@@ -290,8 +291,8 @@ function pose(a, time) {
         }
     for (const i of sides) {
       q['hip' + i] = q.pel.clone().add(V(i * 0.12, 0, 0))
-      q['knee' + i] = top ? V(i * 0.31, 0.102, 0.35) : V(i * 0.28, 0.49, 0.23)
-      q['ank' + i] = top ? V(i * 0.32, 0.09, -0.09) : V(i * 0.27, 0.1, 0.52)
+      q['knee' + i] = top ? V(i * 0.286, 0.112, 0.35) : V(i * 0.455, 0.446, 0.044)
+      q['ank' + i] = top ? V(i * 0.266, 0.09, -0.09) : V(i * 0.39, 0.298, 0.44)
       q['sh' + i] = q.chest.clone().add(V(i * 0.21, 0, 0))
       q['el' + i] = top ? V(i * 0.27, 0.74, 0.62) : V(i * 0.31, 0.21, -0.33)
       q['hand' + i] = top
@@ -321,7 +322,7 @@ function pose(a, time) {
       q.el1.set(0.2, 0.39, -0.48)
     }
     if (!top && m === 'escape') q.pel.y += hit * 0.21
-    blend(p, q, clamp(0.16 + a.pairAge * 3.6))
+    blend(p, q, 1)
   }
   return p
 }
@@ -390,16 +391,83 @@ function ragdoll(rig, p, a, dt) {
         r.points[k].y = Math.max(k === 'head' || k === 'chest' ? 0.15 : 0.092, r.points[k].y)
     }
   }
-  if (a.down < 0.74) {
-    const w = Math.sin((a.down / 0.74) * Math.PI)
-    for (const k in p) {
-      p[k].y *= 1 - w * 0.4
-      p[k].z -= w * 0.18
-    }
-    p.head.z += w * 0.38
-    p.chest.z += w * 0.26
+  if (a.ko) blend(p, r.points, 1)
+  else {
+    const t = clamp(1 - a.down / 0.92)
+    blend(p, r.points, 1 - T.MathUtils.smoothstep(t, 0, 1))
+    post(p, Math.sin(Math.PI * t) ** 2)
   }
-  blend(p, r.points, clamp(a.down / 0.75) ** 2)
+}
+// A planted hand, near knee and opposite foot support the weight during a technical stand-up.
+function post(p, w) {
+  const brace = {
+    pel: V(-0.06, 0.46, -0.09),
+    chest: V(-0.13, 0.817, 0.132),
+    head: V(-0.135, 1.022, 0.299),
+    hand1: V(0.074, 0.92, 0.452),
+    'hand-1': V(-0.408, 0.123, 0.227),
+    el1: V(0.21, 0.694, 0.316),
+    'el-1': V(-0.426, 0.393, 0.171),
+    knee1: V(0.217, 0.448, 0.326),
+    'knee-1': V(-0.23, 0.102, 0.011),
+    ank1: V(0.231, 0.087, 0.337),
+    'ank-1': V(-0.226, 0.081, -0.404),
+  }
+  for (const i of sides) {
+    brace['hip' + i] = brace.pel.clone().add(V(i * 0.112, 0, 0.064 * i))
+    brace['sh' + i] = brace.chest.clone().add(V(i * 0.183, i * 0.097, 0))
+  }
+  blend(p, brace, w)
+}
+function transition(r, p, a, dt) {
+  const ground = a.mode === 'top' || a.mode === 'bottom'
+  const key = ground ? a.mode + (a.move === 'submit' || a.danger > 0 ? 'Lock' : '') : 'stand'
+  if (a.down || a.preview) r.change = null
+  else if (r.key && key !== r.key) {
+    const swap = ground && r.key !== 'stand'
+    r.change = {
+      from: r.last,
+      t: 0,
+      swap,
+      reversal: swap && !r.key.startsWith(a.mode),
+      duration: swap ? 0.34 : ground ? 0.405 : 0.54,
+    }
+  }
+  r.key = key
+  const c = r.change
+  if (!c) return
+  c.t = Math.min(1, c.t + dt / c.duration)
+  const w = Math.sin(c.t * Math.PI) ** 2
+  blend(p, c.from, 1 - T.MathUtils.smoothstep(c.t, 0, 1))
+  if (!c.swap) post(p, w)
+  else {
+    const side = a.mode === 'top' ? 1 : -1
+    for (const k of ['pel', 'hip1', 'hip-1']) {
+      p[k].x += w * side * 0.133
+      p[k].y += w * (c.reversal ? 0.19 : 0.067)
+    }
+    p.head.x -= side * w * 0.122
+    p.chest.x -= side * w * 0.085
+    p['sh' + side].y += w * 0.084
+    p['hand' + side].x += side * w * 0.165
+  }
+  if (c.t >= 1) r.change = null
+}
+function clearance(p) {
+  for (const i of sides) {
+    const hand = p['hand' + i],
+      v = hand.clone().sub(p.head)
+    const d = Math.hypot(v.x / 0.169, v.y / 0.205, v.z / 0.194)
+    if (d < 1) hand.copy(p.head).addScaledVector(v, 1 / Math.max(0.0001, d))
+    hand.y = Math.max(0.082, hand.y)
+  }
+  const delta = p.hand1.clone().sub(p['hand-1']),
+    gap = 0.141 - delta.length()
+  if (gap > 0) {
+    delta.normalize().multiplyScalar(gap * 0.5)
+    p.hand1.add(delta)
+    p['hand-1'].sub(delta)
+  }
 }
 // Ring strips for fitted clothing and hair.
 function surface(sections, n, point) {
@@ -420,37 +488,6 @@ function surface(sections, n, point) {
   g.computeVertexNormals()
   return g
 }
-function trunks(root, b, side, shorts, accent) {
-  const geo = surface(
-    [-0.5, -0.45, -0.4, -0.36, -0.25, -0.18, -0.09, 0.04, 0.29, 0.45, 0.5],
-    24,
-    (h, u, v) => {
-      const folds = 0.017 * Math.cos(u * 17 + h * 6) + 0.018 * Math.sin(v * 17 + h * 12)
-      return [u * (0.836 + h * 0.053 + folds), h, v * (0.925 + h * 0.06 + folds)]
-    },
-  ).toNonIndexed()
-  const colors = [],
-    p = geo.attributes.position
-  for (let i = 0; i < p.count; i += 3) {
-    const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3,
-      x = side * p.getX(i)
-    const stripe =
-      y > 0.45 ||
-      (x > 0.77 && y > 0.04) ||
-      (b.pattern === 1 && ((y < -0.36 && y > -0.4) || (y < -0.09 && y > -0.18))) ||
-      (b.pattern === 2 && x > 0.39 + y * 0.6)
-    const c = new T.Color(stripe ? accent : shorts)
-    for (let j = 0; j < 3; j++) colors.push(c.r, c.g, c.b)
-  }
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const m = new T.Mesh(
-    geo,
-    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.74 }),
-  )
-  root.add(m)
-  m.castShadow = true
-  return m
-}
 function hairstyle(face, b, hair, accent) {
   const f = (k) => b[k] * 0.0001,
     depth = 0.144
@@ -462,25 +499,34 @@ function hairstyle(face, b, hair, accent) {
     ][cut]
     // Shape the hairline separately from the crown so the back follows the skull.
     const cap = surface(
-      Array.from({ length: 11 }, (_, i) => i / 10),
-      36,
+      Array.from({ length: 18 }, (_, i) => i / 17),
+      72,
       (t, u, v) => {
         const phi = Math.atan2(u, v)
-        const ripple = Math.cos(phi * 18 + t * 4) + 0.52 * Math.sin(phi * 9 - t * 2)
+        let ripple = Math.cos(phi * 18 + t * 4) + 0.52 * Math.sin(phi * 9 - t * 2)
         const front = Math.max(0, v)
+        if (cut === 2 || cut === 9) ripple += 2.8 * Math.sin(21 * phi + t * 15) * Math.cos(t * 37)
+        if (cut === 12) ripple = 3 * Math.cos(218 * u * Math.cos(t * 1.57) + Math.sin(t * 18))
+        if (cut === 3 || cut === 10)
+          ripple -= 6 * front * Math.exp(-(((u - (cut === 3 ? 0.46 : 0)) / 0.11) ** 2))
+        if (cut === 13) ripple += 4 * front * (u + 0.7)
+        if (cut === 16) ripple += 6 * (1 - Math.abs(u)) ** 4
         const start =
           0.098 -
           0.06 * (1 - v) -
           0.039 * Math.abs(u) ** 6 -
-          (cut === 11 ? 0.07 : 0) +
+          (cut === 11 ? 0.076 * (1 - front) : 0) +
           (cut === 5 || cut === 7 ? 0.04 : 0)
         const fringe = (0.0018 * ripple + 0.006 * u - 0.005 * front) * Math.max(0, 1 - t * 4)
         const top = Math.max(0.209, 0.122 + height) + f('Crown')
         const base = Math.min(0.113, start) + fringe
         const y = base + (top - base) * Math.sin(t * Math.PI * 0.5)
         const dome = Math.sqrt(Math.max(0, 1 - (Math.max(0, y - 0.074) / (top - 0.074)) ** 2))
-        const r = dome * (1 + 0.022 * ripple - 0.077 * Math.max(0, 1 - t * 16))
-        const width = (cut === 8 ? 0.049 : 0.149 + f('Temples') * 0.8) + 0.005 * front
+        const r =
+          (cut === 14 ? Math.pow(dome, 0.37) : dome) *
+          (1 + 0.022 * ripple - 0.077 * Math.max(0, 1 - t * 16))
+        const width =
+          (cut === 8 ? 0.049 : (cut === 9 ? 0.196 : 0.155) + f('Temples') * 0.8) + 0.005 * front
         const sweep = Math.max(0, y - 0.117) / 0.1
         return [
           width * u * r + (cut === 3 ? sweep * 0.026 : 0),
@@ -489,43 +535,49 @@ function hairstyle(face, b, hair, accent) {
         ]
       },
     )
-    solid(face, cap, hair)
-    if ([2, 9].includes(cut))
-      for (let i = 0; i < 18; i++)
-        solid(
-          face,
-          ball,
-          hair,
-          0.105 * Math.sin(i * 2.4),
-          0.154 + 0.026 * Math.sin(i * 3),
-          0.109 * Math.cos(i * 2.4),
-          0.054,
-          0.062,
-          0.055,
+    const material = new T.MeshStandardMaterial({ color: hair, roughness: 0.53, side: T.DoubleSide })
+    material.onBeforeCompile = (s) => {
+      s.vertexShader =
+        'varying vec3 strand;\n' +
+        s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n strand=position;')
+      s.fragmentShader =
+        'varying vec3 strand;\n' +
+        s.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+      float angle=atan(strand.x,strand.z+.008);
+      float sweep=angle*50.+strand.y*19.+sin(strand.z*51.+strand.y*11.);
+      float line=sin(sweep)*.145+sin(2.2*sweep)*.106+sin(7.23*sweep)*.107;
+      float strandNoise=fract(sin(floor(1.7*sweep))*371.);
+      diffuseColor.rgb*=.78+line+.41*strandNoise;
+      `,
         )
-    if ([3, 10, 11].includes(cut))
-      for (const i of sides)
-        solid(face, ball, hair, i * 0.057, 0.137, 0.003, 0.083, 0.052, 0.143).rotation.z = -i * 0.32
-    if (cut === 4 || cut === 15)
-      solid(
-        face,
-        ball,
-        hair,
-        0,
-        cut === 15 ? 0.012 : 0.166,
-        -0.154,
-        0.073,
-        cut === 15 ? 0.157 : 0.084,
-        0.087,
+    }
+    function lock(g) {
+      const m = new T.Mesh(g, material)
+      m.castShadow = true
+      face.add(m)
+    }
+    lock(cap)
+    if ([4, 11, 15].includes(cut)) {
+      const bun = cut === 4,
+        long = cut === 11
+      lock(
+        surface(
+          Array.from({ length: 17 }, (_, i) => i / 16),
+          48,
+          (t, u, v) => {
+            const ridge = Math.sin(16 * Math.atan2(u, v) + t * 7)
+            const r = (0.96 + 0.06 * ridge) * Math.sin(Math.PI * t) ** (bun ? 0.53 : 0.25)
+            return [
+              (long ? 0.16 : bun ? 0.073 : 0.052) * u * r + 0.009 * Math.sin(t * 10),
+              (bun ? 0.081 : -0.192) + t * (bun ? 0.168 : 0.354) + 0.012 * r * ridge,
+              (long ? 0.099 : 0.069) * v * r - (long ? 0.066 : 0.184) + 0.062 * t,
+            ]
+          },
+        ),
       )
-    if (cut === 8 || cut === 16) solid(face, ball, hair, 0, 0.141, -0.024, 0.045, 0.105, 0.179)
-    if (cut === 11)
-      for (const i of sides) solid(face, ball, hair, i * 0.095, -0.003, -0.091, 0.063, 0.181, 0.099)
-    if (cut === 12)
-      for (let i = -3; i <= 3; i++)
-        solid(face, ball, hair, i * 0.034, 0.165 - 0.005 * i * i, -0.011, 0.02, 0.038, 0.134)
-    if (cut === 13) solid(face, ball, hair, -0.011, 0.174, 0.059, 0.12, 0.065, 0.093).rotation.z = 0.17
-    if (cut === 14) solid(face, tube, hair, 0, 0.194, 0, 0.126, 0.102, 0.132)
+    }
   }
   if (b.kit === 1) solid(face, tube, accent, 0, 0.088, 0, 0.144, 0.031, 0.155)
   if (b.kit === 2 || b.kit === 3) {
@@ -546,15 +598,6 @@ export function fighter(scene, b, bare, referee = false) {
     accent = colors[b.trim]
   const bulk = 0.81 + b.muscle * 0.003 + b.fat * 0.0034
   root.scale.setScalar(b.height / 180)
-  const hips = solid(
-      root,
-      surface([-0.134, -0.103, -0.064, -0.019, 0.044, 0.088, 0.108], 24, (y, u, v) => {
-        const taper = 1 - Math.max(0, -y - 0.04) * 3.7
-        return [u * (0.218 - 0.16 * y) * bulk * taper, y, v * 0.165 * bulk * taper]
-      }),
-      shorts,
-    ),
-    belt = solid(root, tube, '#101324')
   const body = anatomy(root, face, b, skin, hair, accent, solid, referee, shorts)
   const cap = group(face)
   cap.scale.set(0.52, 0.56, 0.601)
@@ -562,64 +605,35 @@ export function fighter(scene, b, bare, referee = false) {
   hairstyle(cap, b, hair, accent)
   const limbs = sides.map((i) => {
     const glove = group(root)
-    if (!bare) {
-      if (b.mitt === 1) glove.scale.set(1.13, 1.18, 1.15)
-      if (b.mitt === 2) {
-        glove.scale.set(0.93, 0.91, 0.94)
-        for (let j = 0; j < 4; j++)
-          solid(glove, ball, skin, (j - 1.5) * 0.034, 0.064, 0.055, 0.019, 0.032, 0.036)
-      }
-      solid(glove, block, accent, 0, 0.003, 0.08, 0.073, 0.022, 0.009)
-    }
-
-    solid(
-      glove,
-      ball,
-      bare ? skin : gloves,
-      0,
-      0,
-      0,
-      bare ? 0.069 : 0.083,
-      bare ? 0.078 : 0.091,
-      bare ? 0.071 : 0.082,
-    )
-    solid(glove, ball, bare ? skin : gloves, -i * 0.067, -0.013, 0.025, 0.042, 0.061, 0.054)
-    if (b.mitt !== 1 || bare)
-      for (let j = 0; j < 4; j++) {
-        solid(glove, ball, bare ? skin : gloves, (j - 1.5) * 0.032, 0.047, -0.039, 0.019, 0.04, 0.039)
-        solid(glove, ball, skin, (j - 1.5) * 0.032, 0.023, -0.065, 0.016, 0.027, 0.023)
-      }
+    fist(glove, i, b, bare, skin, gloves, accent)
     return {
       i,
       glove,
       wrap: solid(root, tube, bare ? '#ebe7d5' : colors[b.wrap]),
-
-      pants: trunks(root, b, i, shorts, accent),
     }
   })
   const rig = {
     root,
     dispose: () => {
       body.dispose()
-      for (const l of limbs) l.pants.material.dispose()
+      if (b.hair && b.hair !== 17) cap.children[0]?.material.dispose()
+      for (const l of limbs) l.glove.children[0].material.dispose()
       root.traverse((m) => {
         if (m.geometry && ![block, rod, tube, ball].includes(m.geometry)) m.geometry.dispose()
       })
     },
     face,
+    quality: body.quality,
     update(a, time, dt) {
       root.position.set(a.x, 0, a.z)
       root.rotation.y = a.yaw
-      rig.age = rig.mode === a.mode ? rig.age + dt : 0
-      rig.mode = a.mode
-      const p = pose({ ...a, pairAge: rig.age }, time)
+      const p = pose(a, time)
+      transition(rig, p, a, dt)
       ragdoll(rig, p, a, dt)
       rig.last = p
       face.position.copy(p.head)
       torso.position.copy(p.pel)
-      torso.quaternion.setFromUnitVectors(up, p.chest.clone().sub(p.pel).normalize())
 
-      face.quaternion.copy(torso.quaternion)
       const snap = Math.tanh(a.recoil * 0.29)
       // The head leads, with a slower follow-through from the upper body.
       if (!a.down && a.mode === 'free') {
@@ -630,40 +644,21 @@ export function fighter(scene, b, bare, referee = false) {
         p.head.y += Math.max(0, snap) * 0.026
         face.position.copy(p.head)
       } else rig.follow = 0
-      face.rotateX((a.preview ? 0.02 : 0.095) - snap * 0.46)
-      face.rotateY(-Math.tanh(a.sway * 0.34) * 0.62)
-      face.rotateZ(-Math.tanh(a.sway * 0.25) * 0.22)
+      torso.quaternion.setFromUnitVectors(up, p.chest.clone().sub(p.pel).normalize())
+      face.quaternion.copy(torso.quaternion)
+      face.rotateX((a.preview ? 0.02 : 0.095) - snap * 0.58)
+      face.rotateY(-Math.tanh(a.sway * 0.34) * 0.79)
+      face.rotateZ(-Math.tanh(a.sway * 0.25) * 0.28)
+      clearance(p)
       body.update(p, torso.quaternion)
-      hips.position.copy(p.pel)
-      hips.quaternion.copy(torso.quaternion)
-      fit(
-        belt,
-        p.pel.clone().lerp(p.chest, 0.14),
-        p.pel.clone().lerp(p.chest, 0.255),
-        0.205 * bulk,
-        0.167 * bulk,
-      )
       for (const l of limbs) {
         const i = l.i,
-          sh = p['sh' + i],
           el = p['el' + i],
-          hand = p['hand' + i],
-          hip = p['hip' + i],
-          knee = p['knee' + i],
-          ank = p['ank' + i]
-        fit(l.wrap, el.clone().lerp(hand, 0.53), el.clone().lerp(hand, 0.81), 0.061 * bulk)
+          hand = p['hand' + i]
+        fit(l.wrap, el.clone().lerp(hand, 0.61), el.clone().lerp(hand, 0.821), 0.044 * bulk)
         l.glove.position.copy(hand)
         l.glove.quaternion.setFromUnitVectors(up, hand.clone().sub(el).normalize())
-        l.glove.rotateY(i * 0.28)
-
-        fit(
-          l.pants,
-          hip.clone().lerp(knee, -0.045),
-          knee.clone().lerp(hip, b.pattern === 3 ? 0.55 : 0.35),
-          0.139 * bulk,
-          0.151 * bulk,
-          0.05,
-        )
+        l.glove.rotateY(i * 1.15)
       }
     },
   }
@@ -676,12 +671,20 @@ export function firstPersonArms(camera, b, bare) {
   const hands = sides.map((i) => {
     const glove = group(root)
     const color = bare ? skins[b.skin] : colors[b.gloves]
-    solid(glove, ball, color, 0, 0, 0, 0.083, 0.104, 0.094)
-    solid(glove, ball, color, -i * 0.066, -0.027, 0.015, 0.033, 0.058, 0.051)
-    if (!bare) solid(glove, block, colors[b.trim], 0, 0.008, 0.093, 0.061, 0.02, 0.006)
+    fist(glove, i, b, bare, skins[b.skin], color, colors[b.trim])
+    glove.scale.setScalar(1.18)
+    // Taper from the flexor belly to the wrist, turning the radius towards the thumb.
+    const forearm = surface([0, 0.09, 0.22, 0.32, 0.48, 0.65, 0.78, 0.89, 1], 22, (t, u, v) => {
+      const r = 1.02 + 0.17 * Math.sin(t * Math.PI * 1.7) - 0.41 * t
+      return [
+        r * u * (1 + 0.074 * v) + i * 0.095 * Math.sin(t * Math.PI),
+        t - 0.5,
+        r * v * (0.9 + 0.12 * t),
+      ]
+    })
     return {
       glove,
-      arm: solid(root, rod, skins[b.skin]),
+      arm: solid(root, forearm, skins[b.skin]),
       wrap: solid(root, tube, colors[b.wrap]),
       i,
     }
@@ -689,6 +692,14 @@ export function firstPersonArms(camera, b, bare) {
   root.traverse((o) => (o.castShadow = false))
   return {
     root,
+    dispose() {
+      for (const h of hands) {
+        h.arm.geometry.dispose()
+        const m = h.glove.children[0]
+        m.geometry.dispose()
+        m.material.dispose()
+      }
+    },
     update(a, aspect, fov) {
       const spec = moves[a.move],
         lead = a.lead ? 1 : -1
@@ -722,8 +733,10 @@ export function firstPersonArms(camera, b, bare) {
         if (a.move === 'uppercut') point.y -= Math.sin(hit * Math.PI) * 0.14
         const elbow = V(i * x * 1.43, -0.52 * zoom, -0.22)
         glove.position.copy(point)
-        fit(arm, elbow, point, 0.07)
-        fit(wrap, elbow.clone().lerp(point, 0.54), elbow.clone().lerp(point, 0.75), 0.069)
+        glove.quaternion.setFromUnitVectors(up, point.clone().sub(elbow).normalize())
+        glove.rotateY(i * 0.84)
+        fit(arm, elbow, elbow.clone().lerp(point, 0.845), 0.068)
+        fit(wrap, elbow.clone().lerp(point, 0.58), elbow.clone().lerp(point, 0.795), 0.055)
       }
     },
   }

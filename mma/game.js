@@ -24,7 +24,7 @@ import {
   clamp,
   limits,
 } from './fight.js?v=4'
-import { arena } from './arena.js?v=5'
+import { arena } from './arena.js?v=6'
 import { lobby, safeInput, decode } from './net.js?v=4'
 import {
   titles,

@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import { fighter, firstPersonArms } from './rig.js?v=5'
+import { fighter, firstPersonArms } from './rig.js?v=6'
 import { clamp, build } from './fight.js?v=4'
 const V = (...a) => new T.Vector3(...a)
 const pi = Math.PI
@@ -487,7 +487,8 @@ export function arena(canvas) {
     near: 0.5,
     far: 20,
   })
-  main.shadow.normalBias = 0.018
+  main.shadow.normalBias = 0.009
+  main.shadow.bias = -0.00023
   const rim = new T.DirectionalLight(0x709fff, 2.6)
   rim.position.set(-3, 2, -4)
   const edge = new T.DirectionalLight(0xff5169, 1.6)
@@ -561,7 +562,10 @@ export function arena(canvas) {
     cam.updateProjectionMatrix()
   }
   function reset(s) {
-    if (arms) cam.remove(arms.root)
+    if (arms) {
+      arms.dispose()
+      cam.remove(arms.root)
+    }
     arms = null
     owner = -1
     for (const r of rigs) scene.remove(r.root, r.shadow, r.marker)
@@ -631,6 +635,12 @@ export function arena(canvas) {
     renderer.shadowMap.enabled = main.castShadow = quality >= 2 && cfg.shadows !== false
     edge.visible = quality >= 2 && cfg.glow !== false
     main.intensity = portraitLight ? 3.6 : menu ? 2.8 : 2.65
+    if (quality >= 2) {
+      main.intensity *= 0.93
+      edge.intensity = menu ? 0.72 : 1.45
+      rim.intensity *= 0.88
+      fill.intensity *= 0.89
+    }
     const winner = s.end?.winner ?? -1
     const refLift = clamp((clock - (s.end?.reason === 'Judges’ decision' ? 4.9 : 1.2)) * 1.3)
     const rx = (a.x + t.x) / 2,
@@ -675,12 +685,17 @@ export function arena(canvas) {
       )
     }
     if (fp && owner !== id) {
-      if (arms) cam.remove(arms.root)
+      if (arms) {
+        arms.dispose()
+        cam.remove(arms.root)
+      }
       arms = firstPersonArms(cam, a.b, s.mode === 'bare')
       owner = id
     }
     if (arms) arms.root.visible = fp && !a.down
+    ref.quality(quality >= 2)
     rigs.forEach((r, i) => {
+      r.quality(quality >= 2)
       const f = s.people[i]
       r.root.visible = menu ? i === 0 : !fp || i !== id
       if (
