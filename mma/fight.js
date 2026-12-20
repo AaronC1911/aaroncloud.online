@@ -58,11 +58,11 @@ export const base = {
   style: 0,
 }
 export const ranges = [
-  [80, 155],
+  [120, 155],
   [156, 172],
   [173, 205],
   [206, 240],
-  [241, 340],
+  [241, 405],
 ]
 export const limits = {
   height: [163, 203],
@@ -93,9 +93,15 @@ export function build(data = base) {
     if (Number.isInteger(data?.[k]))
       b[k] = clamp(data[k], ...(limits[k] || [0, 7]))
   const { height: h, muscle: m, fat: f, shoulders: w, arms: u, legs: l } = b
-  const kg =
+  const frame =
     (h / 180) ** 2 *
     (52 + 0.36 * m + 0.5 * f + 0.17 * w + 0.056 * u + 0.112 * l)
+  // Extend the upper end of the build curve without moving middleweight presets.
+  const kg = clamp(
+    frame + Math.max(0, frame - 95) ** 2 * 0.026,
+    120 / 2.20462,
+    405 / 2.20462,
+  )
   const lbs = Math.round(kg * 2.20462)
   return {
     ...b,
@@ -121,6 +127,26 @@ export function strikingSide(a, m) {
     ? a.lead
     : 1 - a.lead
 }
+// Preserve appearance, stance and proportions. Move the three body sliders
+// together toward the closest end of the scale until the fighter qualifies.
+export function fitClass(data, division) {
+  const b = build(data)
+  if (b.division === division) return b
+  const end = +(b.division < division)
+  const [min, max] = ranges[division]
+  const target = min + (max - min) * rand(0.18, 0.82)
+  let best = b
+  for (let i = 1; i <= 100; i++) {
+    const next = { ...b }
+    for (const k of ['height', 'muscle', 'fat'])
+      next[k] = Math.round(b[k] + ((limits[k][end] - b[k]) * i) / 100)
+    const candidate = build(next)
+    if (Math.abs(candidate.lbs - target) < Math.abs(best.lbs - target))
+      best = candidate
+  }
+  return best
+}
+
 export function opponent(b, open = false) {
   let other
   for (let i = 0; i < 70; i++) {
@@ -136,7 +162,7 @@ export function opponent(b, open = false) {
     })
     if (open || other.division === b.division) return other
   }
-  return build({ ...other, height: b.height, muscle: b.muscle, fat: b.fat })
+  return fitClass(other, b.division)
 }
 // Startup, total time, distance, energy, damage, target
 export const moves = {

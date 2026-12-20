@@ -1,4 +1,4 @@
-import { build, divisions, limits, ranges, styles } from './fight.js?v=7'
+import { build, fitClass, divisions, limits, ranges, styles } from './fight.js?v=8'
 import {
   features,
   featureKey,
@@ -115,7 +115,7 @@ const stance = `<h4>Stance</h4>${dropdown('guard')}<p id="guardNote"></p>${dropd
 export function prepMarkup(d) {
   return `<div class="studioTop"><strong>Fight prep</strong><button data-do="home">← Back</button></div>
  <div class="prepgrid"><div class="weightcol"><div class="weigh">
- <label>Weight class<select id="division" aria-label="Weight class">${divisions.map((v, i) => `<option value="${i}" ${i === d.division ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+ <label>Weight class<select ${d.type==="online"?"":"disabled"} id="division" aria-label="Weight class">${divisions.map((v, i) => `<option value="${i}" ${i === d.division ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
  <strong id="bounds"></strong>
  <div class="meter"><i></i><b id="needle"></b><span id="minlbs"></span><span id="maxlbs"></span></div>
  <div class="pair">Your weight <b id="lbs"></b></div><strong id="onweight"></strong><p id="weightNote"></p></div>
@@ -412,7 +412,7 @@ export function sync(d) {
   $('saveBuild').checked = d.persist
   $('weightNote').textContent =
     under || over
-      ? 'Adjust your weight or choose another class.'
+      ? 'Adjust your build or press R to reset.'
       : 'Build adjusted for ' +
         divisions[d.division] +
         ' · ' +
@@ -430,15 +430,7 @@ export function roll(d) {
     b = build(b)
     if (b.division === d.division) return b
   }
-  return build({
-    ...d.b,
-    arms: 0,
-    legs: 0,
-    shoulders: 0,
-    muscle: 55,
-    fat: 16,
-    height: [164, 173, 181, 199, 203][d.division],
-    ...(d.division === 4 ? { muscle: 90 } : {}),
-  })
+  return fitClass(d.b,d.division)
+
 }
 export const anatomy = `<svg viewBox="0 0 56 88" aria-label="Damage by body part"><circle cx="28" cy="10" r="9"/><path d="M16 21H40L36 49H20Z"/><path d="M42 21L50 25L55 50L47 52L41 36Z"/><path d="M14 21L6 25L1 50L9 52L15 36Z"/><path d="M29 51H37L43 85H34Z"/><path d="M27 51H19L13 85H22Z"/></svg>`

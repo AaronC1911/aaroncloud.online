@@ -1,7 +1,7 @@
 import { anatomy } from './anatomy.js?v=6'
 import { fist } from './equipment.js?v=6'
 import * as T from './lib/three.module.min.js'
-import { clamp, moves, strikingSide } from './fight.js?v=7'
+import { clamp, moves, strikingSide } from './fight.js?v=8'
 const V = (...a) => new T.Vector3(...a),
   up = V(0, 1, 0),
   sides = [-1, 1]

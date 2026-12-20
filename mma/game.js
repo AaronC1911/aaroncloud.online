@@ -11,6 +11,8 @@ import { paintBackdrop } from './texture.js?v=4'
 paintBackdrop()
 import {
   create,
+  fitClass,
+  ranges,
   names,
   pick,
   step,
@@ -23,9 +25,9 @@ import {
   snapshot,
   clamp,
   limits,
-} from './fight.js?v=7'
-import { arena } from './arena.js?v=7'
-import { lobby, safeInput, decode } from './net.js?v=7'
+} from './fight.js?v=8'
+import { arena } from './arena.js?v=8'
+import { lobby, safeInput, decode } from './net.js?v=8'
 import {
   titles,
   pages,
@@ -36,7 +38,7 @@ import {
   changeFace,
   sync,
   roll,
-} from './studio.js?v=7'
+} from './studio.js?v=8'
 import { gestures } from './likeness.js?v=4'
 import { mixer } from './audio.js?v=7'
 import {
@@ -56,7 +58,7 @@ import {
   win,
   judges,
   score,
-} from './broadcast.js?v=7'
+} from './broadcast.js?v=8'
 const $ = (id) => document.getElementById(id)
 const ui = $('menu')
 const views = { 0: 'Broadcast', 2: 'Eyes' },
@@ -336,8 +338,7 @@ function home() {
   demo()
   menu('home', homeMarkup(cfg, ranks[cfg.rank], saved), 'landing')
 }
-function studio(type, name = pick(names)) {
-  const b = build(cfg.b)
+function studio(type, name = pick(names), b = build(cfg.b)) {
   draft = {
     type,
     b,
@@ -660,7 +661,7 @@ function progression(type) {
       'Local progression / CPU',
     ) +
       (career
-        ? '<p>Win three fights per division. Change your build in Customize fighter to challenge another division. ' +
+        ? '<p>Win three fights per division. Each bout draws a random division. ' +
           (titles >= 2 ? 'Double champion!' : titles + ' of 2 belts earned.') +
           '</p>' +
           divisions
@@ -969,7 +970,11 @@ function start(type, other = null) {
   if (!Object.hasOwn(modes, type)) return
   id = type === 'online' && !host ? 1 : 0
   wasOnline = type === 'online'
-  const player = build(matchBuild || cfg.b)
+  let player = build(matchBuild || cfg.b)
+  if (wasOnline && host) {
+    player = fitClass(player, drawClass())
+    if (versus !== 'open') other = fitClass(other, player.division)
+  }
   s = create(
     wasOnline ? versus : type,
     player,
@@ -990,7 +995,7 @@ function start(type, other = null) {
   }
   if (type !== 'rank' && type !== 'career' && !wasOnline && cfg.rival)
     s.people[1].b.style = cfg.rival - 1
-  s.intro = s.mode === 'spar' ? 0 : 5
+  s.intro = wasOnline ? 8 : s.mode === 'spar' ? 0 : 5
   if (s.intro) for (const f of s.people) f.x = f.team ? 3.58 : -3.58
   lastStep = 0
   activeCard = 0
@@ -1116,7 +1121,8 @@ function connect(type) {
               fresh = decode(data, initial)
             if (!fresh) return
             waitForBuild = false
-            start('online', build(cfg.b))
+            matchBuild = fresh.people[0].b
+            start('online', fresh.people[1].b)
             s = fresh
             guestTemplate = fresh
             custom =
@@ -1228,31 +1234,53 @@ function overlay(html = '', kind = '') {
 }
 const skipButton = (text = 'Skip') =>
   '<button class="skip" data-do="skip"><kbd>Space</kbd> ' + text + '</button>'
-function begin(type) {
-  if (type === 'spar') {
-    studio(type)
-    return
-  }
+const drawClass = () => Math.floor(Math.random() * divisions.length)
+function begin(type, rival = null) {
+  const fighter = fitClass(cfg.b, drawClass())
   if (screen !== 'home') {
     demo()
     menu('home', homeMarkup(cfg, ranks[cfg.rank], saved), 'landing')
   }
-  playerName = pick(names)
-  s = create(type, build(cfg.b))
+  if (!rival) playerName = pick(names)
+  s = create(type, fighter)
   s.people[0].x = 0
   s.people[0].yaw = -0.058
   s.people[0].name = titles[cfg.b.title]
   s.people[1].name = playerName
   stage.reset(s)
-  sequence(
-    [
-      ['Found', 2.67],
-      ['Fly', 1.12],
-      ['Wait', 2.75],
-      ['Class', 4],
-    ],
-    () => studio(type, playerName),
+  const list = [['Class', 3]]
+  if (type !== 'spar' && !rival)
+    list.push(['Found', 2.67], ['Fly', 1.12], ['Wait', 2.75])
+  sequence(list, () => {
+    if (rival)
+      rematch = type === 'open' ? rival : fitClass(rival, fighter.division)
+    studio(type, playerName, fighter)
+  })
+}
+// Both peers use the host's build and intro clock. The reel only presents
+// the result, so skipping it never draws a second class.
+function reel(progress) {
+  const card = show.querySelector('.classcard')
+  if (!card) return
+  const remaining = Math.ceil(
+    16 * Math.pow(Math.max(0, 1 - progress / 0.63), 1.72),
   )
+  if (card.dataset.steps === String(remaining)) return
+  card.dataset.steps = remaining
+  const selected = (s.people[0].b.division + 20 - remaining) % 5
+  const label = card.querySelector('strong')
+  label.textContent = divisions[selected]
+  card.querySelector('span').textContent = ranges[selected].join(' – ') + ' lbs'
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    label.animate(
+      [
+        { transform: 'translateY(-.25em)', opacity: 0.55 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: remaining ? 76 : 230 },
+    )
+  if (!remaining) card.classList.add('locked')
+  sound.play(remaining ? 'tick' : 'found', 0.75)
 }
 function sequence(list, callback) {
   sceneList = list
@@ -1277,6 +1305,10 @@ function nextScene(skip = false) {
   }
   ;[cur, duration] = sceneList.shift()
   view = cur === 'Found' ? 'menu' : cur
+  if (cur === 'Found') {
+    $('ring').dataset.scene = 'home'
+    ui.hidden = false
+  }
   if (cur !== 'Found') {
     ui.hidden = true
     $('ring').dataset.scene = 'fight'
@@ -1285,14 +1317,16 @@ function nextScene(skip = false) {
     $('hud').hidden = !cfg.hud
     updateHUD()
   } else $('hud').hidden = true
-  sound.ambient(cur === 'Found' ? 'menu' : 'crowd')
+  sound.ambient('crowd')
   if (cur === 'Found') stinger = sound.play('found')
-  if (['Fly', 'Enter', 'Tape'].includes(cur)) stinger = sound.intro(cur, duration)
+  if (['Fly', 'Enter', 'Tape'].includes(cur))
+    stinger = sound.intro(cur, duration)
   overlay(introScene(cur, s) + skipButton(), 'scene ' + cur)
   sceneTick(0)
 }
 function sceneTick(dt) {
   clock += dt
+  if (cur === 'Class') reel(clock / duration)
   const t = show.querySelector('time')
   if (t) t.textContent = Math.ceil(Math.max(0, duration - clock))
   if (clock >= duration) nextScene()
@@ -1308,6 +1342,15 @@ function skip() {
 }
 function fightPhase() {
   if (s.intro) {
+    if (wasOnline && s.intro > 5) {
+      if (cur !== 'Class') {
+        cur = 'Class'
+        overlay(introScene(cur, s), 'scene Class')
+        $('pad').hidden = $('tools').hidden = true
+      }
+      reel((8 - s.intro) / 3)
+      return
+    }
     if (cur !== 'Count') {
       cur = 'Count'
       overlay(countdown(s, cfg) + (net ? '' : skipButton()), 'scene Count')
@@ -1539,8 +1582,7 @@ function nextFight(same) {
   }
   const mode = postFight.mode
   if (same) {
-    rematch = postFight.people[1].b
-    start(mode)
+    begin(mode, postFight.people[1].b)
   } else {
     home()
     begin(mode)

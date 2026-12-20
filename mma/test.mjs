@@ -502,3 +502,29 @@ for (const mode of ['quick', 'duos', 'trios']) {
 console.log(
   'Armbar rendering and escape, stamina, scorecards and peer team checks passed',
 )
+
+import { fitClass, ranges } from './fight.js'
+const low = build({ height: 163, muscle: 0, fat: 4 })
+const high = build({ height: 203, muscle: 100, fat: 40 })
+check.equal(low.lbs, 120)
+check.equal(high.lbs, 405)
+for (const original of [low, high, build()]) {
+  for (const [division, [min, max]] of ranges.entries()) {
+    const fitted = fitClass(original, division)
+    check.ok(fitted.lbs >= min && fitted.lbs <= max)
+    check.equal(fitted.division, division)
+    check.equal(fitted.hair, original.hair)
+    for (const p of create('trios', fitted).people)
+      check.equal(p.b.division, division)
+  }
+}
+for (let d = 0; d < 5; d++) {
+  const room = create('quick', fitClass(low, d), 1, fitClass(high, d))
+  room.intro = 8
+  const guest = decode(snapshot(room), create('quick', build()))
+  check.equal(guest.intro, 8)
+  check.deepEqual(
+    guest.people.map((p) => p.b.division),
+    [d, d],
+  )
+}

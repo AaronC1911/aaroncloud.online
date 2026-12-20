@@ -1,6 +1,6 @@
 import * as T from './lib/three.module.min.js'
-import { fighter, firstPersonArms } from './rig.js?v=7'
-import { clamp, build } from './fight.js?v=7'
+import { fighter, firstPersonArms } from './rig.js?v=8'
+import { clamp, build } from './fight.js?v=8'
 const V = (...a) => new T.Vector3(...a)
 const pi = Math.PI
 function canvasMap(w, h, paint) {

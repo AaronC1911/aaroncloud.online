@@ -7,8 +7,8 @@ import {
   scoreOf,
   moves,
   clamp,
-} from './fight.js?v=7'
-import { anatomy } from './studio.js?v=4'
+} from './fight.js?v=8'
+import { anatomy } from './studio.js?v=8'
 import { label } from './controls.js?v=4'
 export function time(v) {
   const secs = Math.ceil(Math.max(0, v))
@@ -51,7 +51,7 @@ export function introScene(key, s) {
     case 'Wait':
       return `<div class="waiting">Waiting for your opponent<small>${blue.name} warming up</small></div>${footer('Waiting', 'Time your block to catch a kick')}`
     case 'Class':
-      return `<div class="classcard"><em>Tonight’s weight class</em><strong>${division(s)}</strong>${s.mode === 'open' ? 'Any weight' : ranges[red.b.division].join(' – ') + ' lbs'}</div>${footer('Get ready &nbsp; <time></time>', 'Adjust your build for this fight')}`
+      return `<div class="classcard"><em>${s.mode==='open'?'Red corner · Open weight':'Tonight’s weight class'}</em><strong></strong><span></span></div>`
     case 'Enter':
       return footer(
         'Entering the arena',

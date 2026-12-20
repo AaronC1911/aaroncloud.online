@@ -1245,3 +1245,14 @@
     display: none;
   }
 }
+.classcard strong {
+  font-size: min(1.46em, 6cqw);
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.classcard.locked strong {
+  color: #101013;
+  background: var(--gold);
+  text-shadow: none;
+}
+#division:disabled { opacity: 1; color: white; appearance: none; }
