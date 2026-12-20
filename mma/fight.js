@@ -29,7 +29,9 @@ export const names = [
   'Eli West',
   'Max Tran',
 ]
+import { cosmetics, cosmeticLimits } from './likeness.js?v=4'
 export const base = {
+  ...cosmetics,
   height: 180,
   muscle: 55,
   fat: 16,
@@ -38,9 +40,9 @@ export const base = {
   legs: 0,
   guard: 0,
   stance: 0,
-  skin: 1,
+  skin: 0,
   hair: 1,
-  dye: 0,
+  dye: 1,
   beard: 0,
   eyes: 0,
   brow: 0,
@@ -83,6 +85,7 @@ export const limits = {
   mitt: [0, 2],
   title: [0, 5],
   style: [0, 5],
+  ...cosmeticLimits,
 }
 export function build(data = base) {
   const b = { ...base }
@@ -281,6 +284,7 @@ const totals = [
   'subs',
   'topTime',
   'tieTime',
+  'points',
 ]
 export const scoreOf = (a) => totals.map((k) => a[k])
 export function roundCard(s) {
@@ -295,6 +299,53 @@ export function roundCard(s) {
         ),
     ),
   )
+}
+// Three ten-point-must scorecards. Damage leads, with different emphasis
+// on effective strikes, knockdowns, takedowns and positional control.
+export function decision(s) {
+  const rounds = [...s.cards, roundCard(s)]
+  const cards = [
+    [0.8, 0.38, 2, 2, 0.045],
+    [0.95, 0.12, 4, 1, 0.025],
+    [0.72, 0.19, 1, 3, 0.13],
+  ].map(([damage, volume, drops, shots, control]) => {
+    const scores = [0, 0]
+    const breakdown = rounds.map((rows) => {
+      const diff = rows.reduce(
+        (sum, row, i) =>
+          sum +
+          (i % 2 ? -1 : 1) *
+            (damage * row[9] +
+              volume * row[0] +
+              drops * row[3] +
+              shots * row[4] +
+              control * (row[7] + row[8] * 0.5) +
+              row[6] * 0.9),
+        0,
+      )
+      const loser = Math.abs(diff) < 0.15 ? 10 : Math.abs(diff) > 52 ? 8 : 9
+      const pair = diff >= 0 ? [10, loser] : [loser, 10]
+      scores[0] += pair[0]
+      scores[1] += pair[1]
+      return pair
+    })
+    return {
+      scores,
+      breakdown,
+      vote: scores[0] === scores[1] ? -1 : +(scores[1] > scores[0]),
+    }
+  })
+  const votes = [0, 1].map((n) => cards.filter((c) => c.vote === n).length)
+  const winner = votes[0] >= 2 ? 0 : votes[1] >= 2 ? 1 : -1
+  const title =
+    winner < 0
+      ? 'Draw'
+      : votes[winner] === 3
+        ? 'Unanimous decision'
+        : votes[1 - winner]
+          ? 'Split decision'
+          : 'Majority decision'
+  return { winner, title, cards }
 }
 function brain(level) {
   return {
@@ -409,6 +460,8 @@ function think(s, a, t, dt) {
   if (t.legs[t.lead] < 60) options += 'hhhh'
   if (hurt) options += 'kkuyj'
   if (d > 1.45) options += 'ltyhj'
+  if (s.mode === 'bare')
+    options = options.replace(/[gbhtly]/g, () => pick(['j', 'k', 'u', 'i']))
   if (s.mode === 'stand') options = options.replace(/[gb]/g, 'j')
   let key = b.combo || pick(options)
   b.combo = chance(0.11 + skill * 0.31) ? pick(d < 1.26 ? 'ukij' : 'klt') : null
@@ -424,6 +477,7 @@ export function create(mode, player, level = 1, other = null) {
   const s = {
     mode,
     level,
+    length: mode === 'spar' ? 180 : 300,
     time: mode === 'spar' ? 180 : 300,
     round: 1,
     rounds: mode === 'spar' ? 1 : 3,
@@ -469,6 +523,7 @@ export function create(mode, player, level = 1, other = null) {
       emote: 0,
       counter: 0,
       stamina: 100,
+      maxStamina: 100,
       balance: 100,
       guard: '',
       mode: 'free',
@@ -599,6 +654,11 @@ function start(s, a, key, input = {}) {
       ? ['overhand', 'high', 'uppercut'][input.pick || 0]
       : action(a, key),
     spec = moves[m]
+  if (
+    s.mode === 'bare' &&
+    [...kicks, 'tie', 'collar', 'shoot', 'elbow'].includes(m)
+  )
+    return
   if (!spec || (s.mode === 'stand' && ['tie', 'collar', 'shoot'].includes(m)))
     return
   if (key === 'ground' && a.posture < 0.36) return
@@ -644,7 +704,7 @@ function start(s, a, key, input = {}) {
   a.guard = ''
   a.rate =
     a.b.speed *
-    (0.76 + 0.0024 * a.stamina) *
+    (0.48 + 0.52 * Math.pow(a.stamina / 100, 0.82)) *
     (1 - (100 - a.legs[a.lead]) * 0.0016)
   a.stamina = Math.max(
     0,
@@ -817,6 +877,7 @@ function contact(s, a, t) {
   const cover =
     (guardStyle === 0 && zone === 'head') ||
     (guardStyle === 1 && zone !== 'head') ||
+    (guardStyle === 5 && zone === 'body') ||
     shell
   const counter =
     !blocked &&
@@ -851,16 +912,35 @@ function contact(s, a, t) {
   a.strike = Object.keys(moves).indexOf(m)
   a.lastSide = limb
   a.lastZone = ['head', 'body', 'leg'].indexOf(zone)
-  const chip = (cover ? 0.095 : 0.155) + (100 - guardArm) * 0.004
+  const chip =
+    (cover ? 0.095 : guardStyle === 6 ? 0.21 : 0.155) + (100 - guardArm) * 0.004
   const harm = impulse * (blocked ? chip : vulnerability)
+  // A hard shot can stagger someone without taking its entire impulse
+  // off their health. Repeated clean contact increases lasting damage.
+  const wear =
+    harm *
+    (s.mode === 'bare'
+      ? 0.67
+      : zone === 'leg'
+        ? 0.68
+        : zone === 'body'
+          ? 0.52
+          : 0.43)
   if (blocked)
     t.arms[defending] = Math.max(0, guardArm - impulse * (cover ? 0.46 : 0.61))
-  if (zone === 'leg') t.legs[t.lead] = Math.max(0, t.legs[t.lead] - harm)
-  else t[zone] = Math.max(0, t[zone] - harm)
+  if (zone === 'leg') t.legs[t.lead] = Math.max(0, t.legs[t.lead] - wear)
+  else t[zone] = Math.max(0, t[zone] - wear)
   t.stamina = Math.max(
     0,
     t.stamina - (blocked ? 0.13 : zone === 'body' ? 0.85 : 0.08) * impulse,
   )
+  // Permanent fatigue is separate from the immediately recoverable cost.
+  // A blocked strike wears down the arms but preserves cardio.
+  if (!blocked) {
+    const fatigue = zone === 'body' ? 0.36 : zone === 'leg' ? 0.072 : 0.14
+    t.maxStamina = Math.max(42, t.maxStamina - (harm * fatigue) / t.b.cardio)
+    t.stamina = Math.min(t.stamina, t.maxStamina)
+  }
   t.balance -= ((harm * 82) / t.b.mass) * (t.stamina < 25 ? 3.8 : 2.45)
   a.signature = clamp(a.signature + impulse * (blocked ? 0.23 : 1.22), 0, 100)
   t.signature = clamp(t.signature + harm * 0.47, 0, 100)
@@ -944,7 +1024,8 @@ function corner(s, dt) {
     a.pace = clamp(Math.hypot(dx, dz))
     a.step += a.pace * dt * 10
     a.yaw = a.team ? -Math.PI / 2 : Math.PI / 2
-    a.stamina = Math.min(100, a.stamina + dt * 5.6 * a.b.cardio)
+    a.maxStamina = Math.min(100, a.maxStamina + dt * 0.2)
+    a.stamina = Math.min(a.maxStamina, a.stamina + dt * 5.6 * a.b.cardio)
     a.balance = Math.min(100, a.balance + dt * 7)
     a.head = Math.min(100, a.head + dt * 0.57)
     a.body = Math.min(100, a.body + dt * 0.46)
@@ -952,7 +1033,7 @@ function corner(s, dt) {
   }
   if (!s.rest) {
     s.round++
-    s.time = 300
+    s.time = s.length
     signal(
       s,
       s.people.find((a) => !a.ko),
@@ -1073,12 +1154,12 @@ export function step(s, inputs, dt = 1 / 60) {
         a.phase < moves[a.move][0]
       ) {
         if (moves[a.move][4]) a.attempts--
-        a.stamina = Math.min(100, a.stamina + moves[a.move][3] * 0.8)
+        a.stamina = Math.min(a.maxStamina, a.stamina + moves[a.move][3] * 0.8)
         a.move = ''
       }
       if (intent === 'emote' && a.mode === 'free') {
         a.emote = 1.2
-        a.gesture = input?.pick || 0
+        a.gesture = a.b['taunt' + (1 + (input?.pick || 0))]
       } else if (intent && intent !== 'tab') {
         a.emote = 0
         a.key = intent
@@ -1113,10 +1194,11 @@ export function step(s, inputs, dt = 1 / 60) {
           a.b.speed *
           (0.46 + 0.0039 * a.legs[a.lead] + 0.0015 * a.legs[1 - a.lead]) *
           (a.guard ? 0.45 : a.move ? 0.46 : 1) *
-          (0.65 + a.stamina * 0.0035)
+          (0.41 + 0.59 * Math.pow(a.stamina / 100, 0.88))
         forward = (+has('w') - 0.79 * has('s')) * speed
         strafe = (+has('d') - has('a')) * speed * 0.84
       }
+      if (forward || strafe) a.emote = 0
       const guarding = a.guard === 'high' || a.guard === 'low'
       const effort =
         Math.hypot(forward, strafe) * 1.6 +
@@ -1133,7 +1215,7 @@ export function step(s, inputs, dt = 1 / 60) {
             (regen * a.b.cardio * (0.45 + a.body * 0.0055) -
               effort / a.b.cardio),
         0,
-        100,
+        a.maxStamina,
       )
       a.balance = clamp(a.balance + dt * (a.stun ? 0 : a.move ? 7 : 21), 0, 100)
       if (a.move) {
@@ -1247,12 +1329,8 @@ export function step(s, inputs, dt = 1 / 60) {
       }
       return
     }
-    const delta = s.people.reduce(
-      (sum, p) => sum + (p.team ? -1 : 1) * (p.points + (p.ko ? -50 : 0)),
-      0,
-    )
     s.end = {
-      winner: Math.abs(delta) < 1 ? -1 : delta > 0 ? 0 : 1,
+      winner: decision(s).winner,
       reason: 'Judges’ decision',
     }
   }

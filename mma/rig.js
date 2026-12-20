@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import { clamp, moves, strikingSide } from './fight.js?v=3'
+import { clamp, moves, strikingSide } from './fight.js?v=4'
 const V = (...a) => new T.Vector3(...a),
   up = V(0, 1, 0),
   sides = [-1, 1]
@@ -13,7 +13,7 @@ export const colors = [
   '#efede5',
   '#fe0051',
 ]
-const skins = ['#f0b189', '#bd7049', '#834329', '#522e26', '#f9ceb1', '#321d1a']
+import { tones as skins, dyes, irises } from './likeness.js?v=4'
 const ball = new T.SphereGeometry(1, 16, 12),
   block = new T.BoxGeometry(),
   rod = new T.CylinderGeometry(0.78, 1, 1, 10),
@@ -104,7 +104,7 @@ function pose(a, time) {
     : 0
   const twist =
     hand * punch * (m === 'overhand' ? 0.26 : 0.183) +
-    lead * (0.05 - kick * 0.21)
+    lead * ((a.portrait || a.relax ? 0.005 : 0.05) - kick * 0.21)
   const leg = a.b.legs * 0.008,
     arm = 1 + a.b.arms * 0.01
   const p = {
@@ -179,7 +179,13 @@ function pose(a, time) {
     )
     const shoulder = (p['sh' + i] = p.chest
       .clone()
-      .add(V(i * 0.207 * (1 + a.b.shoulders * 0.013), 0, i * twist)))
+      .add(
+        V(
+          i * 0.204 * (1 + a.b.shoulders * 0.013),
+          a.portrait || a.relax ? -0.029 : -0.011,
+          i * twist,
+        ),
+      ))
     const glove = (p['hand' + i] = V(
       lean + i * 0.153,
       1.49 - drop - (front ? 0.06 : 0) + breath,
@@ -202,6 +208,12 @@ function pose(a, time) {
       glove.x -= front ? i * 0.27 : i * 0.048
       shoulder.y += front ? 0.055 : 0
     }
+    if (guard === 5) {
+      glove.y -= front ? 0.19 : 0.074
+      glove.z += front ? 0.062 : 0.022
+    }
+    if (guard === 6) glove.set(i * 0.27, 1.04 + breath, 0.225)
+    if (!a.preview && !a.guard) glove.y -= 0.13 * (1 - a.stamina / 100)
     glove.z += (arm - 1) * 0.65
     if (a.portrait || a.relax || a.loose)
       glove.set(i * 0.338, 0.86 + breath, 0.18)
@@ -338,20 +350,21 @@ function pose(a, time) {
         q['el' + i].y -= 0.28 * (1 - a.posture)
         if (m !== 'hammer') q['hand' + i].y -= 0.39 * (1 - a.posture)
       }
-      if (sub) {
-        if (top) {
-          q.pel.x = -0.18
-          q.chest.x = -0.33
-          q.head.x = -0.37
-          q['hand' + i].set(-0.162 + i * 0.065, 0.64, 0.82)
-          q['el' + i].set(-0.26 + i * 0.18, 0.57, 0.63)
-        } else {
-          q['hand1'].set(0.17, 0.68, -0.41)
-          q['el1'].set(0.2, 0.39, -0.48)
-        }
+      if (top && sub) {
+        q['hand' + i].set(-0.162 + i * 0.065, 0.64, 0.82)
+        q['el' + i].set(-0.26 + i * 0.18, 0.57, 0.63)
       }
-      if (!top && m === 'escape') q.pel.y += hit * 0.21
     }
+    // Both sides have to exist before the armbar can pose the trapped arm.
+    if (sub && top) {
+      q.pel.x = -0.18
+      q.chest.x = -0.33
+      q.head.x = -0.37
+    } else if (sub) {
+      q.hand1.set(0.17, 0.68, -0.41)
+      q.el1.set(0.2, 0.39, -0.48)
+    }
+    if (!top && m === 'escape') q.pel.y += hit * 0.21
     blend(p, q, clamp(0.16 + a.pairAge * 3.6))
   }
   return p
@@ -438,40 +451,648 @@ function ragdoll(rig, p, a, dt) {
   blend(p, r.points, clamp(a.down / 0.75) ** 2)
 }
 // Join elliptical cross sections to keep the waist, ribcage and shoulders continuous.
-function trunk(b, bulk) {
-  const width = bulk * (1 + b.shoulders * 0.01)
-  const waist = (0.149 + b.fat * 0.00145) * bulk
-  const chest = 0.146 * bulk,
-    belly = 0.105 + 0.00155 * b.fat
-  const sections = [
-    [0.024, waist, 0.122],
-    [0.095, waist, belly],
-    [0.17, waist * 0.98, belly],
-    [0.255, 0.191 * bulk, belly * 0.48 + chest * 0.52],
-    [0.32, 0.216 * width, chest],
-    [0.37, 0.235 * width, chest * 1.04],
-    [0.425, 0.237 * width, chest],
-    [0.485, 0.21 * width, chest * 0.86],
-    [0.523, 0.12 * width, 0.088],
-    [0.553, 0.075, 0.065],
-  ]
-  const vertices = [],
-    triangles = [],
-    n = 24
-  sections.forEach(([y, w, d], j) => {
+// One indexed surface per limb. Each ring follows a smooth bend through
+// the elbow/knee, keeping a continuous silhouette even on a deep guard.
+function limb(root, skin, arm, bulk) {
+  const profile = arm
+    ? [
+        [-0.32, 0.001],
+        [-0.27, 0.052],
+        [-0.14, 0.087],
+        [0, 0.103],
+        [0.19, 0.102],
+        [0.37, 0.088],
+        [0.54, 0.086],
+        [0.72, 0.078],
+        [0.87, 0.067],
+        [1, 0.067],
+        [1.13, 0.07],
+        [1.28, 0.073],
+        [1.52, 0.064],
+        [1.78, 0.049],
+        [2, 0.043],
+      ]
+    : [
+        [0, 0.094],
+        [0.29, 0.12],
+        [0.54, 0.114],
+        [0.78, 0.095],
+        [0.9, 0.082],
+        [1, 0.081],
+        [1.12, 0.079],
+        [1.34, 0.085],
+        [1.56, 0.071],
+        [1.76, 0.055],
+        [1.91, 0.047],
+        [2, 0.048],
+        [2.06, 0.026],
+        [2.08, 0.001],
+      ]
+  const g = new T.BufferGeometry(),
+    n = 12,
+    attr = new T.BufferAttribute(new Float32Array(profile.length * n * 3), 3)
+  attr.setUsage(T.DynamicDrawUsage)
+  g.setAttribute('position', attr)
+  const faces = []
+  for (let j = 1; j < profile.length; j++)
     for (let k = 0; k < n; k++) {
-      const angle = (k * Math.PI * 2) / n
-      vertices.push(w * Math.sin(angle), y, d * Math.cos(angle))
+      const a = j * n + k,
+        b = j * n + ((k + 1) % n)
+      faces.push(a - n, b - n, a, a, b - n, b)
+    }
+  g.setIndex(faces)
+  const m = solid(root, g, skin)
+  m.frustumCulled = false
+  const dir = V(),
+    across = V(),
+    around = V(),
+    axis = V(),
+    pos = V(),
+    p = V(),
+    v = V(),
+    w = V()
+  m.deform = (a, b, c) => {
+    v.subVectors(b, a).normalize()
+    w.subVectors(c, b).normalize()
+    across.crossVectors(v, w)
+    if (across.lengthSq() < 0.0001)
+      across.crossVectors(v, Math.abs(v.y) > 0.95 ? V(1, 0, 0) : up)
+    across.normalize()
+    for (let j = 0; j < profile.length; j++) {
+      const [t, r] = profile[j],
+        blend = clamp((t - 0.67) / 0.66)
+      dir.lerpVectors(v, w, blend).normalize()
+      axis.crossVectors(dir, across).normalize()
+      if (t < 0) pos.copy(a).addScaledVector(v, t * 0.31 * bulk)
+      else if (t <= 1) pos.lerpVectors(a, b, t)
+      else pos.lerpVectors(b, c, t - 1)
+      const bend = clamp((1 - dir.dot(v)) * (1 - dir.dot(w)) * 2)
+      around.copy(axis).multiplyScalar(r * bulk * (1 - bend * 0.27))
+      for (let k = 0; k < n; k++) {
+        const angle = (k * 2 * Math.PI) / n
+        p.copy(pos)
+          .addScaledVector(across, Math.cos(angle) * r * bulk * 0.945)
+          .addScaledVector(around, Math.sin(angle))
+        attr.setXYZ(j * n + k, p.x, p.y, p.z)
+      }
+    }
+    attr.needsUpdate = true
+    g.computeVertexNormals()
+  }
+  return m
+}
+function surface(sections, n, point) {
+  const vertices = [],
+    indices = []
+  sections.forEach((row, j) => {
+    for (let k = 0; k < n; k++) {
+      const angle = (2 * Math.PI * k) / n
+      vertices.push(...point(row, Math.sin(angle), Math.cos(angle)))
       const i = j * n + k,
         l = j * n + ((k + 1) % n)
-      if (j) triangles.push(i - n, l - n, i, i, l - n, l)
+      if (j) indices.push(i - n, l - n, i, i, l - n, l)
     }
   })
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
-  g.setIndex(triangles)
+  g.setIndex(indices)
   g.computeVertexNormals()
   return g
+}
+const bell = (x, r) => Math.exp(-(x * x) / (r * r))
+function trunk(b, bulk) {
+  const width = bulk * (1 + b.shoulders * 0.01),
+    waist = (0.145 + b.fat * 0.00145) * bulk
+  const belly = 0.106 + 0.00155 * b.fat,
+    chest = 0.146 * bulk
+  const rows = [
+    [0.01, waist, 0.118],
+    [0.095, waist, belly],
+    [0.17, waist * 0.98, belly],
+    [0.245, 0.185 * bulk, belly * 0.48 + chest * 0.52],
+    [0.313, 0.211 * width, chest],
+    [0.366, 0.235 * width, chest * 1.04],
+    [0.418, 0.237 * width, chest],
+    [0.47, 0.224 * width, chest * 0.88],
+    [0.495, 0.197 * width, 0.11],
+    [0.534, 0.106 * width, 0.085],
+    [0.56, 0.081, 0.079],
+    [0.584, 0.073, 0.073],
+  ]
+  const contour = []
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1],
+      z = rows[i]
+    for (let j = 0; j < 4; j++)
+      contour.push(a.map((v, k) => v + ((z[k] - v) * j) / 4))
+  }
+  const muscle = clamp(
+    (b.muscle * 0.008 + 0.66) * (1.29 - b.fat * 0.024),
+    0.12,
+    1.35,
+  )
+  return surface(contour, 36, ([y, w, d], u, v) => {
+    const x = Math.abs(w * u),
+      front = Math.max(v, 0)
+    const pec =
+      0.036 * bell(y - 0.385, 0.072) * bell(x - 0.092, 0.081) -
+      0.007 * bell(y - 0.306, 0.014)
+    const abs =
+      (0.011 + 0.005 * Math.cos((y - 0.162) * 110)) *
+      bell(y - 0.22, 0.112) *
+      bell(x - 0.047, 0.048)
+    const sternum = -0.01 * bell(x, 0.014) * bell(y - 0.31, 0.22)
+    const clavicle =
+      0.007 * bell(y - 0.467 - x * 0.083, 0.014) * bell(x - 0.09, 0.078)
+    const ribs = 0.006 * bell(x - 0.121, 0.027) * bell(y - 0.246, 0.053)
+    const back =
+      (0.013 * bell(x - 0.106, 0.09) - 0.01 * bell(x, 0.018)) *
+      bell(y - 0.38, 0.105)
+    return [
+      w * u,
+      y,
+      d * v +
+        (front * (pec + abs + sternum + ribs + clavicle) +
+          Math.min(v, 0) * back) *
+          muscle,
+    ]
+  })
+}
+function sculpt(face, b, skin, hair, accent) {
+  const f = (k) => b[k] * 0.0001
+  const jaw = f('Jawwidth') + f('Jawdefinition') * 0.5,
+    chin = f('Chinlength')
+  const depth = 0.144 + f('Skulllength') * 0.7
+  const shapes = [
+    [-0.156, 0.002, 0.045],
+    [-0.149, 0.049 + f('Chinwidth'), 0.064],
+    [-0.135, 0.073 + f('Chinshape'), 0.069],
+    [-0.103, 0.099 + jaw, 0.053],
+    [-0.076, 0.109 + jaw, 0.039],
+    [-0.042, 0.117, 0.025],
+    [-0.014, 0.126, 0.012],
+    [0.013, 0.127, 0.008],
+    [0.037, 0.129, 0.007],
+    [0.082, 0.13, 0.001],
+    [0.125, 0.116, -0.005],
+    [0.156, 0.086, -0.007],
+    [0.175, 0.051, -0.01],
+    [0.184, 0.001, -0.011],
+  ]
+  face.scale.set(1 + f('Headwidth') * 10, 1 + f('Facelength') * 9, 1)
+  const sample = []
+  for (let j = 1; j < shapes.length; j++)
+    for (let k = 0; k < 3; k++)
+      sample.push(shapes[j - 1].map((a, i) => a + ((shapes[j][i] - a) * k) / 3))
+  const geo = surface([...sample, shapes.at(-1)], 40, ([y, r, o], u, v) => {
+    const cheek = bell(y + 0.029 - f('Cheekboneheight'), 0.032),
+      jawline = bell(y + 0.092, 0.037),
+      chinArea = bell(y + 0.134, 0.024)
+    const w =
+      r +
+      (f('Cheekbonewidth') + 0.004) * cheek +
+      f('Temples') * bell(y - 0.05, 0.048) +
+      f('Jowls') * jawline
+    const x =
+      Math.sign(u) * Math.pow(Math.abs(u), 0.87 - f('Headshape') * 9) * w
+    const side = Math.abs(x),
+      shell = Math.sign(v) * Math.pow(Math.abs(v), 0.78)
+    let z = o + (depth - o) * shell
+    if (v < 0)
+      z =
+        o +
+        depth * 0.91 * shell * Math.min(1, r / 0.117) -
+        o * Math.abs(shell) * 0.4
+    if (v > 0) {
+      z +=
+        v *
+        ((0.012 + f('Cheekbones')) * cheek * bell(side - 0.077, 0.03) +
+          f('Cheekfullness') *
+            bell(y + 0.052, 0.023) *
+            bell(side - 0.067, 0.044) -
+          (0.007 + f('Eyedepth') * 0.42) *
+            bell(y - 0.006, 0.015) *
+            bell(side - 0.052, 0.033) +
+          (0.006 + f('Browridge') * 0.5) *
+            bell(y - 0.033, 0.012) *
+            bell(side - 0.052, 0.04) +
+          f('Undertheeyes') *
+            0.51 *
+            bell(y + 0.011, 0.008) *
+            bell(side - 0.054, 0.028) +
+          f('Forehead') * bell(y - 0.083, 0.036) +
+          f('Jawposition') * jawline +
+          (f('Chinprojection') -
+            (0.004 + f('Chincleft') * 0.4) * bell(side, 0.01)) *
+            chinArea -
+          (0.003 + f('Smilelines') * 0.3) *
+            bell(side - 0.048, 0.008) *
+            bell(y + 0.068, 0.021) +
+          0.004 * bell(y + 0.081, 0.027) * bell(side, 0.044))
+    } else z -= f('Backofhead') * -v
+    if (v > 0 && y > 0.081)
+      z =
+        (o + (depth - o) * shell) * Math.min(1, r / 0.124) +
+        f('Forehead') * bell(y - 0.083, 0.036)
+    if (v > 0 && y < -0.134) z = o + (z - o) * Math.min(1, r / 0.073)
+    return [
+      x,
+      y -
+        chin * chinArea +
+        f('Jawangle') * jawline * Math.abs(u) +
+        f('Crown') * bell(y - 0.17, 0.04),
+      z,
+    ]
+  })
+  solid(face, geo, skin)
+  const eyeY = 0.006 + f('Eyeheight'),
+    size = 0.029 + f('Eyesize') * 0.57
+  for (const i of sides) {
+    const ear = group(face)
+    ear.position.set(i * (0.126 + f('Earangle')), f('Earheight') * 2, -0.012)
+    ear.scale.setScalar(1 + f('Earsize') * 20)
+    ear.rotation.z = i * (0.05 + f('Eartilt') * 32)
+    solid(ear, ball, skin, 0, 0, 0, 0.023, 0.041, 0.028)
+    solid(ear, ball, '#8e5140', i * 0.012, 0.003, 0.011, 0.012, 0.025, 0.014)
+    solid(
+      ear,
+      ball,
+      skin,
+      i * 0.012,
+      -0.005,
+      0.019,
+      0.012 + f('Cauliflowerear') * 0.6,
+      0.017,
+      0.011,
+    )
+    solid(
+      ear,
+      ball,
+      skin,
+      0,
+      -0.029,
+      0.003,
+      0.013,
+      0.015 + f('Earlobes'),
+      0.016,
+    )
+    const eye = group(face)
+    eye.position.set(
+      i * (0.05 + f('Eyespacing')),
+      eyeY,
+      depth - 0.012 - f('Eyedepth') * 0.42,
+    )
+    eye.rotation.y = i * 0.31
+    eye.rotation.z = i * (f('Eyetilt') * 25)
+    const ey = 0.011 + f('Eyeopening') * 0.42 - f('Hoodedlids') * 0.18
+    solid(eye, ball, '#f2e7dc', 0, 0, 0, size, ey, 0.008)
+    const iris = irises[b.eyes]
+    solid(
+      eye,
+      ball,
+      iris,
+      -i * 0.002,
+      0,
+      0.0065,
+      0.009,
+      Math.min(0.01, ey),
+      0.0036,
+    )
+    solid(eye, ball, '#180f11', -i * 0.002, 0, 0.0097, 0.0055, 0.006, 0.0019)
+    solid(eye, ball, '#fff', 0.001, 0.003, 0.011, 0.0017, 0.0018, 0.001)
+    solid(
+      eye,
+      ball,
+      skin,
+      -i * size * 0.8,
+      0.005,
+      0.003,
+      0.004 + f('Innercornerfold') * 0.24,
+      0.006,
+      0.005,
+    )
+    solid(
+      eye,
+      ball,
+      '#422623',
+      0,
+      ey - 0.002,
+      0.005,
+      size,
+      0.0015 + f('Lidcrease') * 0.1,
+      0.0025,
+    )
+    const brow = group(face)
+    brow.position.set(
+      i * (0.052 + f('Browgap')),
+      eyeY + 0.027 + f('Browheight'),
+      depth - 0.003 + f('Browridge') * 0.5,
+    )
+    brow.rotation.set(
+      0,
+      i * 0.34,
+      i * ([0.085, 0.27, -0.045][b.brow] + f('Browangle') * 24),
+    )
+    const thick = 0.006 + b.brow * 0.001 + f('Browthickness') * 0.35
+    solid(
+      brow,
+      ball,
+      hair,
+      -i * 0.013,
+      0,
+      0,
+      0.024 + f('Browlength') * 0.5,
+      thick,
+      0.006,
+    ).rotation.z = i * (0.08 + f('Browarch') * 10)
+    solid(
+      brow,
+      ball,
+      hair,
+      i * 0.017,
+      -0.001,
+      0,
+      0.024 + f('Browlength') * 0.5,
+      thick * 0.84,
+      0.005,
+    ).rotation.z = -i * (0.16 + f('Browarch') * 15)
+    if ([1, 3].includes(b.paint))
+      solid(
+        eye,
+        ball,
+        b.paint === 1 ? '#251d19' : accent,
+        0,
+        -0.027,
+        0.003,
+        0.032,
+        0.006,
+        0.005,
+      )
+    if ([2, 3].includes(b.paint))
+      solid(
+        face,
+        ball,
+        b.paint === 2 ? '#ad122d' : accent,
+        i * 0.023,
+        0.065,
+        depth - 0.002,
+        0.008,
+        0.024,
+        0.005,
+      )
+  }
+  const nose = group(face)
+  nose.position.set(0, -0.021 - f('Noselength') * 0.6, depth)
+  nose.rotation.x = f('Tipangle') * 14
+  const tip = 0.017 + f('Noseprojection')
+  solid(
+    nose,
+    ball,
+    skin,
+    0,
+    0.009,
+    0.003 + f('Nosebridge') * 0.45,
+    0.015 + f('Bridgewidth') * 0.4,
+    0.038 + f('Noselength') * 0.6,
+    0.013,
+  ).rotation.x = -0.26
+  solid(
+    nose,
+    ball,
+    skin,
+    0,
+    -0.017,
+    tip,
+    0.017 + f('Nosewidth') * 0.45,
+    0.012 + f('Nosetip') * 0.42,
+    0.013,
+  )
+  const lipY = -0.079 + f('Mouthheight') - f('Philtrum') * 0.4,
+    lipZ = depth + 0.004 + f('Lipprojection') * 0.42 + f('Jawposition') * 0.76
+  const width = 0.039 + f('Mouthwidth')
+  for (const i of sides) {
+    const x = i * (0.014 + f('Nostrilflare') * 0.54)
+    solid(nose, ball, skin, x, -0.021, 0.005, 0.011, 0.008, 0.01)
+    solid(nose, ball, '#64372a', x, -0.025, 0.013, 0.005, 0.0023, 0.0025)
+    solid(
+      face,
+      ball,
+      '#934938',
+      i * width * 0.44,
+      lipY + 0.003,
+      lipZ,
+      width * 0.57,
+      0.005 + f('Upperlip') * 0.26 + f('Lipfullness') * 0.18,
+      0.004,
+    ).rotation.z = i * (-0.12 + f('Cupidsbow') * 18)
+  }
+  solid(
+    face,
+    ball,
+    '#ab5c4b',
+    0,
+    lipY - 0.005,
+    lipZ,
+    width * 0.82,
+    0.006 + f('Lowerlip') * 0.28 + f('Lipfullness') * 0.19,
+    0.004,
+  )
+  for (const i of sides)
+    solid(
+      face,
+      ball,
+      '#3e2422',
+      i * width * 0.49,
+      lipY,
+      lipZ + 0.003,
+      width * 0.56,
+      0.0018,
+      0.0025,
+    ).rotation.z = i * f('Mouthcorners') * 22
+  if ([1, 3, 4, 5, 9, 10, 11].includes(b.beard)) {
+    const goatee = [5, 10, 11].includes(b.beard)
+    solid(
+      face,
+      ball,
+      hair,
+      0,
+      -0.122 - chin,
+      0.055,
+      goatee ? 0.047 : 0.104 + jaw,
+      b.beard === 3 ? 0.071 : b.beard === 4 ? 0.037 : 0.05,
+      0.092 + f('Chinprojection'),
+    )
+  }
+  for (const i of sides) {
+    if ([2, 3, 5, 6, 9, 10, 11].includes(b.beard))
+      solid(
+        face,
+        ball,
+        hair,
+        i * 0.019,
+        lipY + 0.014,
+        lipZ + 0.001,
+        0.024,
+        b.beard === 6 ? 0.01 : 0.007,
+        0.006,
+      ).rotation.z = -i * 0.22
+    if ([1, 3, 4, 7, 9].includes(b.beard))
+      solid(
+        face,
+        ball,
+        hair,
+        i * 0.089,
+        -0.068,
+        0.051,
+        0.027,
+        0.078,
+        0.046,
+      ).rotation.z = i * 0.24
+    if (b.beard === 6)
+      solid(
+        face,
+        ball,
+        hair,
+        i * 0.041,
+        lipY + 0.002,
+        lipZ - 0.005,
+        0.006,
+        0.017,
+        0.005,
+      ).rotation.z = i * 0.27
+  }
+  if ([8, 10, 11].includes(b.beard))
+    solid(face, ball, hair, 0, lipY - 0.019, lipZ - 0.004, 0.015, 0.009, 0.005)
+  const cut = b.hair
+  if (cut) {
+    const height = [
+      0, 0.095, 0.118, 0.093, 0.083, 0.112, 0.091, 0.079, 0.059, 0.153, 0.104,
+      0.115, 0.081, 0.117, 0.133, 0.093, 0.099, 0.078,
+    ][cut]
+    // Shape the hairline separately from the crown so the back follows the skull.
+    const cap = surface(
+      Array.from({ length: 18 }, (_, i) => i / 17),
+      64,
+      (t, u, v) => {
+        const phi = Math.atan2(u, v)
+        const ripple =
+          Math.cos(phi * 18 + t * 4) + 0.52 * Math.sin(phi * 9 - t * 2)
+        const front = Math.max(0, v)
+        const start =
+          0.09 -
+          0.06 * (1 - v) -
+          0.039 * Math.abs(u) ** 6 -
+          (cut === 11 ? 0.07 : 0) +
+          (cut === 5 || cut === 7 ? 0.04 : 0)
+        const fringe =
+          (0.003 * ripple + 0.006 * u - 0.005 * front) * Math.max(0, 1 - t * 4)
+        const top = Math.max(0.193, 0.113 + height) + f('Crown')
+        const base = Math.min(0.113, start) + fringe
+        const y = base + (top - base) * Math.sin(t * Math.PI * 0.5)
+        const dome = Math.sqrt(
+          Math.max(0, 1 - (Math.max(0, y - 0.074) / (top - 0.074)) ** 2),
+        )
+        const r = dome * (1 + 0.015 * ripple - 0.077 * Math.max(0, 1 - t * 16))
+        const width =
+          (cut === 8 ? 0.049 : 0.149 + f('Temples') * 0.8) + 0.005 * front
+        const sweep = Math.max(0, y - 0.117) / 0.1
+        return [
+          width * u * r + (cut === 3 ? sweep * 0.026 : 0),
+          y,
+          (depth + 0.031 + f('Forehead') * front) * v * r -
+            0.008 -
+            (cut === 6 ? sweep * 0.047 : 0),
+        ]
+      },
+    )
+    solid(face, cap, hair)
+    if ([2, 9].includes(cut))
+      for (let i = 0; i < 18; i++)
+        solid(
+          face,
+          ball,
+          hair,
+          0.105 * Math.sin(i * 2.4),
+          0.154 + 0.026 * Math.sin(i * 3),
+          0.109 * Math.cos(i * 2.4),
+          0.054,
+          0.062,
+          0.055,
+        )
+    if ([3, 10, 11].includes(cut))
+      for (const i of sides)
+        solid(
+          face,
+          ball,
+          hair,
+          i * 0.057,
+          0.137,
+          0.003,
+          0.083,
+          0.052,
+          0.143,
+        ).rotation.z = -i * 0.32
+    if (cut === 4 || cut === 15)
+      solid(
+        face,
+        ball,
+        hair,
+        0,
+        cut === 15 ? 0.012 : 0.166,
+        -0.154,
+        0.073,
+        cut === 15 ? 0.157 : 0.084,
+        0.087,
+      )
+    if (cut === 8 || cut === 16)
+      solid(face, ball, hair, 0, 0.141, -0.024, 0.045, 0.105, 0.179)
+    if (cut === 11)
+      for (const i of sides)
+        solid(face, ball, hair, i * 0.095, -0.003, -0.091, 0.063, 0.181, 0.099)
+    if (cut === 12)
+      for (let i = -3; i <= 3; i++)
+        solid(
+          face,
+          ball,
+          hair,
+          i * 0.034,
+          0.165 - 0.005 * i * i,
+          -0.011,
+          0.02,
+          0.038,
+          0.134,
+        )
+    if (cut === 13)
+      solid(
+        face,
+        ball,
+        hair,
+        -0.011,
+        0.174,
+        0.059,
+        0.12,
+        0.065,
+        0.093,
+      ).rotation.z = 0.17
+    if (cut === 14) solid(face, tube, hair, 0, 0.194, 0, 0.126, 0.102, 0.132)
+  }
+  if (b.kit === 1) solid(face, tube, accent, 0, 0.088, 0, 0.144, 0.031, 0.155)
+  if (b.kit === 2 || b.kit === 3) {
+    const shade = b.kit === 3 ? '#121529' : accent
+    for (const i of sides)
+      solid(
+        face,
+        ball,
+        shade,
+        i * 0.053,
+        0.008,
+        depth,
+        0.049,
+        0.025,
+        0.011,
+      ).rotation.y = i * 0.29
+    solid(face, block, shade, 0, 0.008, depth, 0.039, 0.007, 0.009)
+  }
 }
 export function fighter(scene, b, bare, referee = false) {
   const root = group(scene),
@@ -480,9 +1101,7 @@ export function fighter(scene, b, bare, referee = false) {
     skin = skins[b.skin],
     shorts = colors[b.shorts],
     gloves = colors[b.gloves],
-    hair = ['#201820', '#69371d', '#db9e42', '#b63624', '#e7e1d9', '#3051a1'][
-      b.dye
-    ],
+    hair = dyes[b.dye],
     accent = colors[b.trim]
   const bulk = 0.81 + b.muscle * 0.003 + b.fat * 0.0034
   root.scale.setScalar(b.height / 180)
@@ -490,141 +1109,30 @@ export function fighter(scene, b, bare, referee = false) {
     belt = solid(root, tube, '#101324')
   const bodyMesh = trunk(b, bulk)
   solid(torso, bodyMesh, skin)
-  if (!referee && b.muscle > 35 && b.fat < 24)
-    for (let k = 0; k < 3; k++)
-      for (const i of sides)
+  sculpt(face, b, skin, hair, accent)
+  if (b.backInk)
+    for (const i of sides)
+      for (let j = 0; j < b.backInk + 2; j++)
         solid(
           torso,
           ball,
-          skin,
-          i * 0.046,
-          0.16 + k * 0.056,
-          0.086 + b.fat * 0.0013,
-          0.052,
-          0.036,
-          0.017 + b.muscle * 0.00013,
-        )
-  for (const i of sides) {
-    solid(
-      torso,
-      ball,
-      skin,
-      i * 0.093,
-      0.396,
-      0.087 * bulk,
-      0.128 * bulk,
-      0.089,
-      referee ? 0.036 : 0.069 * bulk,
-    )
-    solid(face, ball, skin, 0.126 * i, 0, -0.013, 0.029, 0.046, 0.03)
-    solid(
-      face,
-      block,
-      hair,
-      i * 0.051,
-      0.032,
-      0.13,
-      0.079,
-      0.014 + 0.003 * b.brow,
-      0.015,
-    ).rotation.z = [0.16, 0.31, -0.09][b.brow] * i
-    solid(
-      face,
-      ball,
-      '#ede9db',
-      i * 0.05,
-      0.005,
-      0.129,
-      0.031,
-      0.012 + b.eyes * 0.002,
-      0.009,
-    )
-    solid(
-      face,
-      ball,
-      ['#281918', '#457159', '#2b4d73'][b.eyes],
-      i * 0.049,
-      0.006,
-      0.137,
-      0.012,
-      0.012,
-      0.007,
-    )
-    if (b.paint === 1 || b.paint === 3)
-      solid(
-        face,
-        block,
-        b.paint === 1 ? '#2b2025' : accent,
-        i * 0.056,
-        -0.022,
-        0.127,
-        0.066,
-        0.013,
-        0.012,
-      ).rotation.y = i * 0.35
-    if (b.paint === 2 || b.paint === 3)
-      solid(
-        face,
-        block,
-        b.paint === 2 ? '#c61637' : accent,
-        i * 0.023,
-        0.066,
-        0.132,
-        0.018,
-        0.047,
-        0.015,
-      )
-  }
-  solid(face, ball, skin, 0, 0.014, 0, 0.134, 0.166, 0.141)
-  solid(face, ball, skin, 0, -0.068, 0.027, 0.11, 0.105, 0.116)
-  solid(face, ball, skin, 0, -0.021, 0.137, 0.019, 0.035, 0.017)
-  solid(face, block, '#4b2a28', 0, -0.079, 0.137, 0.06, 0.009, 0.008)
-  if (b.hair !== 0)
-    solid(
-      face,
-      ball,
-      hair,
-      0,
-      0.106,
-      -0.021,
-      0.143,
-      b.hair === 2 ? 0.131 : 0.095,
-      0.156,
-    )
-  if (b.hair === 2)
-    for (let i = 0; i < 11; i++)
-      solid(
-        face,
-        ball,
-        hair,
-        0.101 * Math.sin(i * 2.4),
-        0.171 + 0.024 * Math.sin(i * 3),
-        0.105 * Math.cos(i * 2.4),
-        0.063,
-        0.078,
-        0.062,
-      )
-  if (b.hair === 3)
-    for (const i of sides)
-      solid(face, ball, hair, i * 0.061, 0.158, -0.003, 0.094, 0.07, 0.145)
-  if (b.hair === 4)
-    solid(face, ball, hair, 0, 0.14, -0.161, 0.084, 0.098, 0.091)
-  if (b.beard === 1 || b.beard === 3)
-    solid(face, ball, hair, 0, -0.126, 0.034, 0.114, 0.065, 0.115)
-  if (b.beard >= 2)
-    solid(face, ball, hair, 0, -0.061, 0.138, 0.07, 0.013, 0.012)
-  if (b.beard === 3)
-    for (const i of sides)
-      solid(face, ball, hair, i * 0.086, -0.075, 0.061, 0.032, 0.077, 0.038)
-  if (b.tattoo === 2 || b.tattoo === 3)
-    for (let j = 0; j < 4; j++)
+          b.backInk === 3 ? '#94222e' : '#2d2231',
+          i * (0.047 + 0.018 * j),
+          0.39 - 0.016 * j,
+          -0.138 * bulk + 0.004 * j,
+          0.013,
+          0.074 - j * 0.006,
+          0.012,
+        ).rotation.z = i * -0.49
+  if (b.tattoo)
+    for (let j = 0; j < 2 + b.tattoo; j++)
       solid(
         torso,
         block,
         '#302634',
         -0.12 + j * 0.021,
         0.403,
-        0.174 * bulk,
+        0.165 * bulk,
         0.012,
         0.08 - j * 0.009,
         0.011,
@@ -677,52 +1185,40 @@ export function fighter(scene, b, bare, referee = false) {
     return {
       i,
       glove,
-      upper: solid(root, rod, skin),
-      shoulder: solid(
-        root,
-        ball,
-        skin,
-        0,
-        0,
-        0,
-        0.099 * bulk,
-        0.102 * bulk,
-        0.102 * bulk,
-      ),
-      arm: solid(root, rod, skin),
+      upper: limb(root, skin, true, bulk),
+      leg: limb(root, skin, false, bulk),
+      legMark:
+        b.legInk && (b.legInk === 3 || i === (b.legInk === 1 ? 1 : -1))
+          ? solid(root, tube, '#242136')
+          : null,
       wrap: solid(root, tube, bare ? '#ebe7d5' : colors[b.wrap]),
-      thigh: solid(root, rod, skin),
+
       pants: solid(root, rod, shorts),
       trim: solid(root, tube, b.pattern === 3 ? shorts : accent),
       tattoo:
-        (b.tattoo === 1 || b.tattoo === 3) && i === 1
+        b.armInk && (b.armInk === 3 || i === (b.armInk === 1 ? 1 : -1))
           ? solid(root, tube, '#312839')
           : null,
       stripe:
         b.pattern === 1 || b.pattern === 2 ? solid(root, tube, accent) : null,
-      shin: solid(root, rod, skin),
+
       foot: solid(root, ball, skin, 0, 0, 0, 0.072, 0.065, 0.144),
-      knee: solid(root, ball, skin, 0, 0, 0, 0.083, 0.082, 0.094),
-      elbow: solid(root, ball, skin, 0, 0, 0, 0.065, 0.072, 0.07),
     }
   })
   if (referee) {
     const dark = solid(torso, block, '#0c0b10', 0, 0.235, 0, 0.27, 0.414, 0.215)
     torso.children.forEach((x) => (x.material = dark.material))
     solid(torso, block, '#efbc27', -0.102, 0.394, 0.158, 0.044, 0.04, 0.011)
-    for (const l of limbs)
-      for (const k of [
-        'upper',
-        'shoulder',
-        'shin',
-        'foot',
-        'thigh',
-        'knee',
-        'trim',
-        'pants',
-        'wrap',
-      ])
+    for (const l of limbs) {
+      const sleeve = l.upper.geometry
+      // First six rows of each upper-arm mesh form the referee's short sleeves.
+      const seam = 6 * 12 * 6
+      sleeve.addGroup(0, seam, 0)
+      sleeve.addGroup(seam, sleeve.index.count - seam, 1)
+      l.upper.material = [dark.material, l.upper.material]
+      for (const k of ['leg', 'foot', 'trim', 'pants', 'wrap'])
         l[k].material = dark.material
+    }
     solid(face, tube, '#ae0c23', 0, 0.16, 0, 0.128, 0.12, 0.13)
     solid(face, tube, '#ebe6d9', 0, 0.108, 0, 0.14, 0.036, 0.14)
     solid(face, ball, '#d7202d', 0.039, 0.217, 0, 0.099, 0.048, 0.079)
@@ -730,7 +1226,11 @@ export function fighter(scene, b, bare, referee = false) {
   }
   const rig = {
     root,
-    dispose: () => bodyMesh.dispose(),
+    dispose: () =>
+      root.traverse((m) => {
+        if (m.geometry && ![block, rod, tube, ball].includes(m.geometry))
+          m.geometry.dispose()
+      }),
     face,
     update(a, time, dt) {
       root.position.set(a.x, 0, a.z)
@@ -750,7 +1250,7 @@ export function fighter(scene, b, bare, referee = false) {
       face.quaternion.copy(torso.quaternion)
       face.rotateX((a.preview ? 0.028 : 0.09) - a.recoil * 0.03)
       face.rotateZ(-a.sway * 0.04)
-      fit(neck, p.chest, p.head, 0.088)
+      fit(neck, p.chest, p.head, 0.075, 0.078)
       hips.position.copy(p.pel)
       hips.quaternion.copy(torso.quaternion)
       fit(
@@ -768,24 +1268,34 @@ export function fighter(scene, b, bare, referee = false) {
           hip = p['hip' + i],
           knee = p['knee' + i],
           ank = p['ank' + i]
-        l.shoulder.position.copy(sh)
-        l.elbow.position.copy(el)
-        l.knee.position.copy(knee)
-        fit(l.upper, sh, el, 0.084 * bulk, 0.086 * bulk, 0.03)
-        fit(l.arm, el, hand, 0.071 * bulk, 0.073 * bulk, 0.045)
+        l.upper.deform(sh, el, hand)
+        l.leg.deform(hip, knee, ank)
+        if (l.legMark)
+          fit(
+            l.legMark,
+            knee.clone().lerp(ank, 0.25),
+            knee.clone().lerp(ank, 0.41),
+            0.088 * bulk,
+          )
         fit(
           l.wrap,
           el.clone().lerp(hand, 0.53),
           el.clone().lerp(hand, 0.81),
-          0.077,
+          0.073 * bulk,
         )
         l.glove.position.copy(hand)
+        l.glove.quaternion.setFromUnitVectors(
+          up,
+          hand.clone().sub(el).normalize(),
+        )
+        l.glove.rotateY(i * 0.28)
+
         if (l.tattoo)
           fit(
             l.tattoo,
             sh.clone().lerp(el, 0.34),
             sh.clone().lerp(el, 0.62),
-            0.087 * bulk,
+            0.092 * bulk,
           )
         if (l.stripe)
           fit(
@@ -795,7 +1305,7 @@ export function fighter(scene, b, bare, referee = false) {
             0.142 * bulk,
             0.15,
           )
-        fit(l.thigh, hip, knee, 0.109 * bulk, 0.11 * bulk, 0.04)
+
         fit(
           l.pants,
           hip,
@@ -811,7 +1321,7 @@ export function fighter(scene, b, bare, referee = false) {
           0.123 * bulk,
           0.13,
         )
-        fit(l.shin, knee, ank, 0.082 * bulk, 0.085 * bulk, 0.035)
+
         l.foot.position.copy(ank)
         l.foot.position.z += 0.057
         l.foot.position.y -= 0.017

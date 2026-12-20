@@ -3,12 +3,13 @@ import {
   ranges,
   styles,
   roundCard,
+  decision,
   scoreOf,
   moves,
   clamp,
-} from './fight.js?v=3'
-import { anatomy } from './studio.js?v=3'
-import { label } from './controls.js?v=3'
+} from './fight.js?v=4'
+import { anatomy } from './studio.js?v=4'
+import { label } from './controls.js?v=4'
 export function time(v) {
   const secs = Math.ceil(Math.max(0, v))
   return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0')
@@ -22,7 +23,9 @@ const measure = (b) => {
     Math.floor(inch / 12) + '′' + (inch % 12) + '″',
     b.lbs,
     Math.round(b.reach / 2.54) + '″',
-    ['High', 'Low', 'Boxing', 'Muay Thai', 'Shell'][b.guard],
+    ['High', 'Low', 'Boxing', 'Muay Thai', 'Shell', 'Classic', 'Hands down'][
+      b.guard
+    ],
     b.style ? styles[b.style] : 'Balanced',
   ]
 }
@@ -62,21 +65,43 @@ export function countdown(s, cfg) {
   return `<div class="count">Fight starts in<time></time><small>Round 1 · ${division(s)} bout</small><b>Press [${label(cfg, 'p')}] for first person</b></div>`
 }
 export function resultTime(s) {
-  return time(Math.floor((s.rounds === 1 ? 180 : 300) - s.time + 0.001))
+  return time(Math.floor(s.length - s.time + 0.001))
+}
+const onPoints = (s) => s.end.reason === 'Judges’ decision'
+const verdict = (s) => (onPoints(s) ? decision(s).title : s.end.reason)
+export function judges(s) {
+  const d = decision(s)
+  return `<div class="judges"><header>◈ &nbsp; The judges’ scorecards<span>${d.title}</span></header><div>${d.cards.map(({ scores, vote }, i) => `<article style="--delay:${i * 1.5 + 0.25}s;--side:${vote === 1 ? '#2797ff' : vote === 0 ? '#ff2940' : '#ddd'}">Judge ${i + 1}<b>${scores.join(' – ')}</b><small>${s.people[vote]?.name || 'Draw'}</small></article>`).join('')}</div></div>`
 }
 export function win(s) {
   const p = s.people[s.end.winner]
-  return `<div class="winner ${s.end.winner === 1 ? 'blue' : ''}"><small>${p ? 'Winner' : 'Judges’ decision'}</small>${p?.name || 'Draw'}<footer>By ${s.end.reason} &nbsp; · &nbsp; Round ${s.round} &nbsp; · &nbsp; ${resultTime(s)}</footer></div>`
+  return `<div class="winner ${s.end.winner === 1 ? 'blue' : ''}"><small>${p ? 'Winner' : 'Judges’ decision'}</small>${p?.name || 'Draw'}<footer>By ${verdict(s)} &nbsp; · &nbsp; Round ${s.round} &nbsp; · &nbsp; ${resultTime(s)}</footer></div>`
 }
 export function replayTitle(s) {
   return `<div class="replayhead">◉ &nbsp; Replay <small>Slow motion</small> <span>Round ${s.round} &nbsp; <time></time></span></div>`
 }
 function stats(s, n) {
+  const tabs = `<div>Fight statistics</div><nav><kbd>Q</kbd> <kbd>E</kbd> ${Array.from({ length: s.round + 1 + Number(onPoints(s)) }, (_, i) => `<button class="${n === i ? 'chosen' : ''}" data-do="card:${i}">${i > s.round ? 'Judges' : i ? 'Round ' + i : 'Overall'}</button>`).join('')}</nav>`
+  if (n > s.round) {
+    const { cards } = decision(s)
+    return (
+      tabs +
+      `<div class="stat">Round ${cards.map((_, i) => '<b>Judge ' + (i + 1) + '</b>').join('')}</div>` +
+      Array.from(
+        { length: s.round + 1 },
+        (_, i) =>
+          `<div class="stat">${i === s.round ? 'Total' : 'R' + (i + 1)} ${cards.map((c) => '<b>' + (c.breakdown[i] || c.scores).join(' – ') + '</b>').join('')}</div>`,
+      ).join('') +
+      '<small>Red corner first · ' +
+      verdict(s) +
+      '</small>'
+    )
+  }
   const cards = n ? [...s.cards, roundCard(s)][n - 1] : s.people.map(scoreOf)
   const side = (i) => {
     const x = cards
       .filter((_, j) => j % 2 === i)
-      .reduce((sum, row) => row.map((v, j) => sum[j] + v), Array(9).fill(0))
+      .reduce((sum, row) => row.map((v, j) => sum[j] + v), Array(10).fill(0))
     return [
       x[0] + ' / ' + x[1],
       x[2],
@@ -89,7 +114,10 @@ function stats(s, n) {
   }
   const b = side(1),
     r = side(0)
-  return `<div>Fight statistics</div><nav><kbd>Q</kbd> <kbd>E</kbd> ${Array.from({ length: s.round + 1 }, (_, i) => `<button class="${n === i ? 'chosen' : ''}" data-do="card:${i}">${i ? 'Round ' + i : 'Overall'}</button>`).join('')}</nav>${['Total strikes', 'Stunned / wobbled', 'Knockdowns', 'Takedowns', 'Sub attempts', 'Top control', 'Clinch control'].map((k, j) => `<div class="stat"><b>${b[j]}</b>${k}<b>${r[j]}</b></div>`).join('')}`
+  return (
+    tabs +
+    `${['Total strikes', 'Stunned / wobbled', 'Knockdowns', 'Takedowns', 'Sub attempts', 'Top control', 'Clinch control'].map((k, j) => `<div class="stat"><b>${b[j]}</b>${k}<b>${r[j]}</b></div>`).join('')}`
+  )
 }
 export function score(s, cfg, id, n, online, gain, replay) {
   const { winner, reason } = s.end,
@@ -101,19 +129,21 @@ export function score(s, cfg, id, n, online, gain, replay) {
     ? ['Left', 'Right'][f.lastSide] + ' ' + Object.keys(moves)[f.strike]
     : reason === 'Tap out'
       ? 'Submission'
-      : 'Scorecards'
+      : decision(s)
+          .cards.map((c) => c.scores.join('–'))
+          .join(' &nbsp; · &nbsp; ')
   const result = tie ? 'Draw' : won ? 'Victory' : 'Defeat'
   const name = (i) =>
     `<div><small>${i ? 'Blue' : 'Red'} corner</small>${s.people[i].name} &nbsp; <b>${tie ? 'D' : winner === i ? 'W' : 'L'}</b></div>`
   const losses = cfg.log.findIndex((e) => e.result !== 'Win')
-  return `<div class="scorehead">${name(0)}<div>${result}<small>${reason} &nbsp; R${s.round} ${resultTime(s)}</small></div>${name(1)}</div>
+  return `<div class="scorehead">${name(0)}<div>${result}<small>${verdict(s)} &nbsp; R${s.round} ${resultTime(s)}</small></div>${name(1)}</div>
  <div class="breakdown"><section>Progression
  <div class="stat">Fighter level ${1 + Math.floor(cfg.xp / 100)}<em>+${gain} XP</em></div>
- <div class="stat">Win %<b>${Math.round((100 * cfg.log.filter((e) => e.result === 'Win').length) / cfg.log.length)}%</b></div>
+ <div class="stat">Win %<b>${Math.round((100 * cfg.log.filter((e) => e.result === 'Win').length) / Math.max(1, cfg.log.length))}%</b></div>
  <div class="stat">Win streak<b>W${losses < 0 ? cfg.log.length : losses}</b></div>
  <div class="level"><i style="width:${cfg.xp % 100}%"></i></div>
  ${knockout || reason === 'Tap out' ? 'The finish' : 'Decision'}
- <article>${title}<small>${knockout ? 'To the ' + ['head', 'body', 'leg'][f.lastZone] + ' · ' : ''}Round ${s.round} · ${resultTime(s)} ${tie ? '' : ' · ' + f.name}</small></article>
+ <article>${title}<small>${knockout ? 'To the ' + ['head', 'body', 'leg'][f.lastZone] + ' · ' : ''}Round ${s.round} · ${resultTime(s)} ${tie ? '' : ' · ' + s.people[winner].name}</small></article>
  ${replay ? button('replay', '▷ &nbsp; Watch replay') : ''}</section>
  <section>${stats(s, n)}</section></div>
  ${won ? '<div class="celebrate">Celebrate &nbsp; ' + [1, 2, 3].map((v, i) => button('celebrate:' + i, v)).join('') + '</div>' : ''}
@@ -129,11 +159,18 @@ export function hud(s, id, cfg, choice, forceGuide) {
   ]) {
     const box = $(slot)
     if (!box.children.length)
-      box.innerHTML = `<strong></strong><div class="energy"><i></i>Stamina</div>${['Head', 'Body', 'Leg L', 'Leg R', 'Block', 'Signature'].map((k) => '<div class="meterline">' + k + '<span><i></i></span></div>').join('')}${anatomy}`
+      box.innerHTML = `<strong></strong><div class="energy"><i></i><u></u>Stamina</div>${['Head', 'Body', 'Leg L', 'Leg R', 'Block', 'Signature'].map((k) => '<div class="meterline">' + k + '<span><i></i></span></div>').join('')}${anatomy}`
     box.classList.toggle('isblue', !!f.team)
     box.firstChild.textContent = f.name
     box.children[1].firstChild.style.transform =
       'scaleX(' + f.stamina / 100 + ')'
+    const energy = box.children[1]
+    energy.children[1].style.transform = 'scaleX(' + f.maxStamina / 100 + ')'
+    energy.classList.toggle('spent', f.stamina < 25)
+    energy.setAttribute(
+      'aria-label',
+      'Stamina ' + Math.round(f.stamina) + ' of ' + Math.round(f.maxStamina),
+    )
     const color = (n) =>
       n > 65 ? '#00edb0' : n > 43 ? '#ffdb34' : n > 23 ? '#fe7939' : '#ef3239'
     ;[
@@ -186,7 +223,7 @@ export function hud(s, id, cfg, choice, forceGuide) {
   const hints = $('hints'),
     l = (k) => label(cfg, k)
   const clinch = a.grapple
-    ? 'Release Shift to lift · Release G to slam · Shift to set down'
+    ? `Release ${l('shift')} to lift · Release ${l('g')} to slam · ${l('shift')} to set down`
     : ([
         'Over-under clinch',
         'Collar tie',
@@ -194,19 +231,20 @@ export function hud(s, id, cfg, choice, forceGuide) {
         'Back control',
         'Thai clinch',
       ][a.grip] || 'Clinch') +
-      '  ·  WASD move him  ·  Hold Space lock  ·  Shift + A push off  ·  Shift + ' +
-      (a.grip === 1 ? 'W Thai clinch' : 'S body lock') +
-      '  ·  Shift + D takedown'
+      `  ·  ${['w', 'a', 's', 'd'].map(l).join('')} move him  ·  Hold ${l('space')} lock  ·  ${l('shift')} + ${l('a')} push off  ·  ${l('shift')} + ` +
+      (a.grip === 1 ? l('w') + ' Thai clinch' : l('s') + ' body lock') +
+      `  ·  ${l('shift')} + ${l('d')} takedown`
   const msg = {
     clinch,
-    bottom:
-      'Back control · Bottom   /   Hold S get up   ·   Shift + S escape   ·   Hold Space block',
+    bottom: `Bottom   /   Hold ${l('s')} push   ·   ${l('g')} get up   ·   ${l('shift')} + ${l('s')} escape   ·   ${l('space')} block`,
     top:
       'Mount · Top  /  ' +
-      (a.posture > 0.37 ? 'Q / E punch' : 'Hold W posture up') +
-      '   ·   Space hold down   ·   R armbar   ·   G stand up',
-    catch: 'Kick caught · F / V sweep',
-    caught: 'Kick caught · G escape',
+      (a.posture > 0.37
+        ? `${l('q')} / ${l('e')} punch`
+        : `Hold ${l('w')} posture up`) +
+      `   ·   ${l('space')} hold down   ·   ${l('r')} armbar   ·   ${l('g')} stand up`,
+    catch: `Kick caught · ${l('f')} / ${l('v')} sweep`,
+    caught: `Kick caught · ${l('g')} escape`,
   }
   hints.textContent =
     s.rest || s.intro || s.end
@@ -216,7 +254,10 @@ export function hud(s, id, cfg, choice, forceGuide) {
         : a.down
           ? 'Recovering…'
           : a.danger
-            ? 'Armbar danger ' + Math.round(a.danger) + '%  ·  Hold Shift + S'
+            ? 'Armbar danger ' +
+              Math.round(a.danger) +
+              '%  ·  Hold ' +
+              (cfg.touch ? 'V' : l('shift') + ' + ' + l('s'))
             : cfg.touch
               ? {
                   clinch: 'J Hook · K Knee · G Grip · B Slam · V Shove',

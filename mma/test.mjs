@@ -48,7 +48,7 @@ check.equal(a.grip, 2)
 press('b')
 check.equal(a.mode, 'top')
 press('j')
-check.ok(b.head < 94)
+check.ok(b.head < 97)
 press('g')
 press('g')
 press('g')
@@ -156,7 +156,7 @@ check.notEqual(replay.people[1].arms[0], b.arms[0])
 reset()
 press('j')
 const clean = 100 - b.head
-check.ok(clean > 2 && clean < 4)
+check.ok(clean > 0.6 && clean < 1.25)
 reset()
 a.arms[0] = 10
 press('j')
@@ -385,4 +385,102 @@ tick()
 check.equal(a.move, 'hook')
 console.log(
   'Physical controls, takedowns, posture, timed defense and round cards passed',
+)
+
+// Regress the actual render path as well as the simulation. The first
+// armbar used to pose the second hand before the rig had created it.
+import { Scene } from './lib/three.module.min.js'
+import { fighter } from './rig.js'
+import { decision } from './fight.js'
+for (const bottom of [0, 1]) {
+  reset()
+  const orig = create('quick', build(), 1, build())
+  const rigs = s.people.map((p) => fighter(new Scene(), p.b, false))
+  const simulate = (n, key = '', escape = false) => {
+    for (let i = 0; i < n; i++) {
+      const inputs = [{}, {}]
+      if (!i) inputs[1 - bottom] = { key }
+      if (escape) inputs[bottom] = { keys: ['lift', 'push'] }
+      step(s, inputs)
+      const state = decode(snapshot(s), orig)
+      check.ok(state)
+      rigs.forEach((rig, j) => {
+        rig.update(state.people[j], state.elapsed, 1 / 60)
+        for (const p of Object.values(rig.last))
+          check.ok(Number.isFinite(p.lengthSq()))
+      })
+    }
+  }
+  simulate(60, 'b')
+  check.equal(s.people[bottom].mode, 'bottom')
+  simulate(55, 'g')
+  check.ok(s.people[bottom].danger > 0)
+  simulate(150, '', true)
+  check.equal(s.people[bottom].mode, 'free')
+  check.equal(s.people[bottom].danger, 0)
+  rigs.forEach((r) => r.dispose())
+}
+reset()
+press('l')
+check.ok(b.maxStamina < 99)
+const cap = b.maxStamina
+press('', 260, [' '])
+check.equal(b.stamina, cap)
+press('j', 60, [' '])
+check.equal(b.maxStamina, cap)
+s.time = 0.01
+press('', 860)
+check.ok(b.maxStamina > cap && b.stamina <= b.maxStamina)
+for (const key of ['k', 'h', 'y']) {
+  reset()
+  press(key, 1)
+  const full = a.rate
+  reset()
+  a.stamina = 26
+  press(key, 1)
+  check.ok(a.rate < full * 0.8)
+}
+function travel(energy) {
+  reset()
+  a.stamina = energy
+  for (let i = 0; i < 10; i++) step(s, [{ keys: ['s'] }, {}])
+  return Math.abs(a.x + 0.5)
+}
+check.ok(travel(20) < travel(100) * 0.7)
+reset()
+s.length = 60
+for (let round = 1; round <= 3; round++) {
+  s.time = 0.01
+  s.people[round === 2 ? 1 : 0].points += 10
+  press('', 1)
+  if (round !== 3) {
+    press('', 901)
+    check.equal(s.round, round + 1)
+    check.ok(s.time > 59 && s.time <= 60)
+  }
+}
+check.equal(s.end.winner, 0)
+check.equal(decision(s).title, 'Unanimous decision')
+for (const card of decision(s).cards) check.deepEqual(card.scores, [29, 28])
+for (const mode of ['quick', 'duos', 'trios']) {
+  const bout = create(mode, build(), 2)
+  const packet = snapshot(bout)
+  check.ok(decode(packet, bout))
+  check.ok(JSON.stringify(packet).length < 32000)
+  const joined = decode(packet, create(mode, build(), 2, build()))
+  for (const f of packet.people) delete f.b
+  const tick = decode(packet, joined, true)
+  check.deepEqual(
+    tick.people.map((p) => p.b),
+    bout.people.map((p) => p.b),
+  )
+  check.deepEqual(
+    tick.people.slice(2).map((p) => p.name),
+    bout.people.slice(2).map((p) => p.name),
+  )
+  packet.people[0].target = 105
+  check.ok(!decode(packet, bout))
+}
+console.log(
+  'Armbar rendering and escape, stamina, scorecards and peer team checks passed',
 )

@@ -1,6 +1,5 @@
-import { build, commands, held, moves } from './fight.js?v=3'
-const prefix = 'aaroncloud-breakfall-v3-',
-  queue = prefix + 'queue'
+import { build, commands, held, moves, names } from './fight.js?v=4'
+const prefix = 'aaroncloud-technicalmma-v4-'
 export function safeInput(data) {
   return {
     ...(Number.isFinite(data?.yaw) ? { yaw: data.yaw } : {}),
@@ -14,26 +13,44 @@ export function safeInput(data) {
   }
 }
 // No remote HTML, identities, progression, or executable moves. Rebuild a guest's view
-// from a known two-fighter schema and discard any unrecognised fields.
-export function decode(data, template) {
-  if (!Array.isArray(data?.people) || data.people.length !== 2) return
-  const s = { ...template, events: [], end: null }
+// from a known fighter schema and discard any unrecognised fields.
+export function decode(data, template, reuseBuilds = false) {
+  if (
+    !Array.isArray(data?.people) ||
+    data.people.length !== template.people.length
+  )
+    return
+  if (
+    ![60, 120, 180, 300, 600].includes(data.length) ||
+    ![1, 2, 3, 4, 5].includes(data.rounds)
+  )
+    return
+  const s = {
+    ...template,
+    length: data.length,
+    rounds: data.rounds,
+    events: [],
+    end: null,
+  }
   for (const k of ['time', 'elapsed', 'rest', 'intro', 'round', 'serial']) {
     if (!Number.isFinite(data[k])) return
     s[k] = data[k]
   }
   if (
-    ![1, 2, 3].includes(s.round) ||
+    !Number.isInteger(s.round) ||
+    s.round < 1 ||
+    s.round > s.rounds ||
     !Array.isArray(data.cards) ||
-    data.cards.length > 2 ||
+    data.cards.length > s.rounds - 1 ||
+    data.cards.length < s.round - 1 ||
     !data.cards.every(
       (c) =>
         Array.isArray(c) &&
-        c.length === 2 &&
+        c.length === template.people.length &&
         c.every(
           (row) =>
             Array.isArray(row) &&
-            row.length === 9 &&
+            row.length === 10 &&
             row.every(Number.isFinite),
         ),
     )
@@ -55,7 +72,8 @@ export function decode(data, template) {
       return
     const f = {
       ...p,
-      b: build(remote.b),
+      b: reuseBuilds ? p.b : build(remote.b),
+      name: p.id > 1 && names.includes(remote.name) ? remote.name : p.name,
       arms: remote.arms,
       legs: remote.legs,
       ko: !!remote.ko,
@@ -71,10 +89,21 @@ export function decode(data, template) {
       ) ||
       ![0, 1].includes(f.lead) ||
       ![-1, 0, 1].includes(f.side) ||
-      ![-1, 1 - f.id].includes(f.pair) ||
+      !Number.isInteger(remote.target) ||
+      !template.people[remote.target] ||
+      template.people[remote.target].team === p.team ||
+      (f.pair !== -1 &&
+        (!Number.isInteger(f.pair) ||
+          !template.people[f.pair] ||
+          template.people[f.pair].team === p.team)) ||
+      f.stamina < 0 ||
+      f.stamina > 100 ||
+      f.maxStamina < 0 ||
+      f.maxStamina > 100 ||
       !['', 'high', 'low', 'sprawl', 'check', 'catch'].includes(remote.guard)
     )
       return
+    f.target = remote.target
     f.mode = remote.mode
     f.move = Object.hasOwn(moves, remote.move) ? remote.move : ''
     f.guard = remote.guard
@@ -85,7 +114,8 @@ export function decode(data, template) {
       .slice(-2)
       .filter(
         (e) =>
-          [0, 1].includes(e?.who) &&
+          Number.isInteger(e?.who) &&
+          !!s.people[e.who] &&
           typeof e.msg === 'string' &&
           Number.isFinite(e.force) &&
           Number.isFinite(e.id),
@@ -101,7 +131,11 @@ export function decode(data, template) {
     s.end = {
       winner: data.end.winner,
       reason: data.end.reason,
-      finisher: data.end.winner,
+      finisher:
+        Number.isInteger(data.end.finisher) &&
+        s.people[data.end.finisher]?.team === data.end.winner
+          ? data.end.finisher
+          : data.end.winner,
     }
   return s
 }
@@ -119,7 +153,8 @@ function library() {
     document.head.append(script)
   }))
 }
-export function lobby(type, code, cb) {
+export function lobby(type, code, cb, mode = 'quick') {
+  const queue = prefix + 'queue-' + mode
   let peer,
     conn,
     closed = false,
@@ -150,7 +185,7 @@ export function lobby(type, code, cb) {
         closed ||
         !connected ||
         typeof packet !== 'string' ||
-        packet.length > 16000
+        packet.length > 32000
       )
         return
       let data

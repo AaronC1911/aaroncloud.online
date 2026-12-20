@@ -77,7 +77,6 @@ export const guide = {
   Browser: [
     'Pause / back|Esc / Backspace',
     'Feint|MMB',
-    'Change view|Camera button',
     'Check leg kick|Timed Shift + Space',
     'Cycle signature|J',
     'Skip sequence|Space',
@@ -95,7 +94,8 @@ export function label(cfg, k) {
 }
 export function bind(cfg, logical, code) {
   const old = buttons.find((k) => (cfg.binds[k] || k) === logical)
-  if (!old || !buttons.includes(code)) return false
+  if (logical === 'p' || code === 'p' || !old || !buttons.includes(code))
+    return false
   cfg.binds[old] = cfg.binds[code] || code
   cfg.binds[code] = logical
   return true
@@ -103,9 +103,11 @@ export function bind(cfg, logical, code) {
 export function keyMarkup(cfg, text) {
   return text.replace(/\b(?:[A-Z123]|Ctrl|Space|[LRM]MB)\b/g, (key) => {
     const k = key === 'Ctrl' ? 'control' : token(key)
-    return buttons.includes(k)
-      ? '<button data-bind="' + k + '">' + label(cfg, k) + '</button>'
-      : '<kbd>' + key + '</kbd>'
+    return k === 'p'
+      ? '<kbd>P</kbd>'
+      : buttons.includes(k)
+        ? '<button data-bind="' + k + '">' + label(cfg, k) + '</button>'
+        : '<kbd>' + key + '</kbd>'
   })
 }
 export function gamepad(cfg, now = () => performance.now()) {

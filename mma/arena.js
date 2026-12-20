@@ -1,6 +1,6 @@
 import * as T from './lib/three.module.min.js'
-import { fighter, firstPersonArms } from './rig.js?v=3'
-import { clamp, build } from './fight.js?v=3'
+import { fighter, firstPersonArms } from './rig.js?v=4'
+import { clamp, build } from './fight.js?v=4'
 const V = (...a) => new T.Vector3(...a)
 const pi = Math.PI
 function canvasMap(w, h, paint) {
@@ -398,7 +398,8 @@ export function arena(canvas) {
   rim.position.set(-3, 2, -4)
   const edge = new T.DirectionalLight(0xff5169, 1.6)
   edge.position.set(5, 1, -2)
-  scene.add(rim, edge, new T.HemisphereLight(0xf4f6ff, 0xd2c8de, 1.85))
+  const fill = new T.HemisphereLight(0xf4f6ff, 0xd2c8de, 1.85)
+  scene.add(rim, edge, fill)
   const blob = canvasMap(64, 64, (c) => {
     let g = c.createRadialGradient(32, 32, 0, 32, 32, 32)
     g.addColorStop(0, '#07122baa')
@@ -519,15 +520,24 @@ export function arena(canvas) {
     environment.visible = !menu
     scene.background = menu ? null : arenaColor
     studioLight.visible = menu || lineup
+    const portraitLight = view === 'menu'
+    // A strong overhead key in the portrait, a cool fill in the studio.
+    fill.intensity = portraitLight ? 0.56 : menu ? 1.08 : 1.85
+    fill.groundColor.setHex(portraitLight ? 0x8b3944 : 0xd2c8de)
+    rim.intensity = menu ? (portraitLight ? 4.3 : 5.1) : quality ? 2.5 : 1.4
+    rim.color.setHex(portraitLight ? 0xffebdc : 0x709fff)
+    studioLight.intensity = portraitLight ? 1.4 : menu ? 3.25 : 2.65
     set.crowd.visible = quality > 0 && cfg.crowd !== false
     set.seats.visible = cfg.crowd !== false
     set.detail.visible = quality >= 2 && cfg.glow !== false
     renderer.shadowMap.enabled = main.castShadow =
       quality >= 2 && cfg.shadows !== false
     edge.visible = quality >= 2 && cfg.glow !== false
-    main.intensity = menu ? 3.6 : 3.23
+    main.intensity = portraitLight ? 6.38 : menu ? 4.45 : 3.23
     const winner = s.end?.winner ?? -1
-    const refLift = clamp((clock - 1.2) * 1.3)
+    const refLift = clamp(
+      (clock - (s.end?.reason === 'Judges’ decision' ? 4.9 : 1.2)) * 1.3,
+    )
     const rx = (a.x + t.x) / 2,
       rz = (a.z + t.z) / 2,
       rot = view === 'Replay' ? clock * 0.43 : orbit
@@ -668,18 +678,34 @@ export function arena(canvas) {
     if (menu) {
       // Shift projection instead of rotating the camera to keep the portrait undistorted.
       const narrow = canvas.clientWidth <= 760,
-        portrait = view === 'menu'
+        portrait = view === 'menu',
+        zoom = view === 'build' ? a.zoom : 0
       const height = a.b.height / 180
-      const framing = portrait ? 1.46 : 2.92 + Math.max(0, height - 1) * 2.4
+      const close = portrait && !a.training && !narrow
+      const framing = portrait
+        ? close
+          ? 1.15 * height
+          : 1.39
+        : zoom === 1
+          ? 1.01 * height
+          : zoom === 2
+            ? 1.55
+            : zoom === 3
+              ? 1.42
+              : 2.92 + Math.max(0, height - 1) * 2.4
       const targetX = narrow
         ? portrait
           ? 0.68
           : view === 'prep'
             ? 0.74
             : 0.5
-        : view === 'prep'
-          ? 0.85
-          : 0.705
+        : view === 'prep' || view === 'build'
+          ? zoom === 1
+            ? 0.815
+            : 0.847
+          : a.training
+            ? 0.848
+            : 0.713
       const targetY = narrow
         ? portrait
           ? 0.4
@@ -687,8 +713,19 @@ export function arena(canvas) {
         : portrait
           ? 0.565
           : 0.505
-      const frame = narrow ? (portrait ? 2.48 : 8.65) : framing
-      const y = portrait ? 1.26 * height : 1.01 * height
+      const frame = narrow ? (portrait ? 2.48 : framing * 3.18) : framing
+      const y =
+        (portrait
+          ? close
+            ? 1.42
+            : 1.25
+          : zoom === 1
+            ? 1.548
+            : zoom === 2
+              ? 1.29
+              : zoom === 3
+                ? 0.59
+                : 1.01) * height
       eye.set(a.x, y, frame / (2 * Math.tan((fov * pi) / 360)))
       focus.set(a.x, y, 0)
       cam.setViewOffset(
@@ -792,18 +829,6 @@ export function arena(canvas) {
       const span = Math.hypot(t.x - a.x, t.z - a.z)
       focus.copy(center)
       const team = s.people.length > 2
-      const scale = team
-        ? Math.max(4.8, span * 0.92)
-        : Math.max(
-            ground ? 3.04 : a.mode === 'clinch' ? 3.4 : 3.63,
-            span * 0.88,
-          )
-      // Widen the lens on portrait screens instead of pulling the camera behind the stands.
-      fov = clamp(
-        (2 * Math.atan((span + 1.16) / (2 * scale * cam.aspect)) * 180) / pi,
-        team ? 53 : 46,
-        107,
-      )
       // Follow the line between fighters, choosing the nearest of its two normals.
       // Crossing the axis never triggers a sudden reverse shot.
       if (span > 0.46 && !team && a.mode !== 'clinch' && !ground) {
@@ -815,7 +840,9 @@ export function arena(canvas) {
           ) / 2
         orbit += clamp(delta * dt * 4.75, -dt * 1.83, dt * 1.83)
       }
-      const distance = team ? scale : Math.max(ground ? 2.6 : 3.04, span * 0.73)
+      const distance = team
+        ? Math.max(4.8, span * 0.92)
+        : Math.max(ground ? 2.6 : 3.04, span * 0.73)
       eye.copy(center)
       eye.x += Math.sin(orbit) * distance
       eye.z += Math.cos(orbit) * distance
