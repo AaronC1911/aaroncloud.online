@@ -26,6 +26,64 @@ export function mixer(cfg) {
     lastCheer = -10
   const buses = {},
     buffers = {}
+  const playlist = ['music.mp3', 'Killers.mp3', 'Rhinoceros.mp3']
+  let index = 0
+  try {
+    index =
+      (Number(localStorage.getItem('tmma.lastTrack') ?? -1) + 1) %
+        playlist.length || 0
+  } catch {}
+  const downloads = new Map()
+  function load(name, path) {
+    if (downloads.has(name)) return downloads.get(name)
+    const request = fetch(new URL(path, import.meta.url))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((decoded) => (buffers[name] = decoded))
+      .catch(() => null)
+    downloads.set(name, request)
+    return request
+  }
+  function song() {
+    let active = true,
+      stop
+    async function start() {
+      for (let n = 0; n < playlist.length; n++) {
+        const file = playlist[index]
+        const decoded = await load(file, file)
+        if (!active) return
+        if (!decoded) {
+          index = (index + 1) % playlist.length
+          continue
+        }
+        try {
+          localStorage.setItem('tmma.lastTrack', index)
+        } catch {}
+        const source = ctx.createBufferSource(),
+          gain = ctx.createGain()
+        source.buffer = decoded
+        source.connect(gain).connect(buses.music)
+        gain.gain.value = [1, 1, 0.74][index]
+        index = (index + 1) % playlist.length
+        source.onended = () => {
+          if (active) start()
+        }
+        source.start()
+        stop = () => {
+          gain.gain.setTargetAtTime(0, ctx.currentTime, 0.065)
+          source.stop(ctx.currentTime + 0.34)
+        }
+        // Decode the next song in the background, after initial playback.
+        load(playlist[index], playlist[index])
+        return
+      }
+    }
+    start()
+    return () => {
+      active = false
+      stop?.()
+    }
+  }
   // Start both downloads and decoding during boot, even on autoplay-restricted browsers.
   function prepare() {
     try {
@@ -35,18 +93,9 @@ export function mixer(cfg) {
         buses[name].connect(ctx.destination)
       }
       update()
-      for (const [name, path] of [
-        ['menu', 'music.mp3'],
-        ['crowd', 'soundtrack.mp3?v=4'],
-      ])
-        fetch(new URL(path, import.meta.url))
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
-          .then((data) => ctx.decodeAudioData(data))
-          .then((decoded) => {
-            buffers[name] = decoded
-            if (desired === name && !bed) bed = play(name, 1, 1, true)
-          })
-          .catch(() => {})
+      load('crowd', 'soundtrack.mp3?v=4').then((ok) => {
+        if (ok && desired === 'crowd' && !bed) bed = play('crowd', 1, 1, true)
+      })
       const noise = ctx.createBuffer(
         1,
         Math.ceil(ctx.sampleRate * 0.55),
@@ -84,6 +133,11 @@ export function mixer(cfg) {
     gain.gain.exponentialRampToValueAtTime(0.00001, t + length)
     src.start(t)
     src.stop(t + length + 0.002)
+    return () => {
+      gain.gain.cancelScheduledValues(ctx.currentTime)
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.02)
+      src.stop(ctx.currentTime + 0.09)
+    }
   }
   function update() {
     if (!ctx) return
@@ -113,17 +167,17 @@ export function mixer(cfg) {
           soundFX('clicks', 0.076, f, f, 0.73, false, 0.075 * i)
       return
     }
-    const musical = name === 'menu'
-    const buffer = buffers[musical ? 'menu' : 'crowd']
-    if (!buffer || (!musical && !clips[name])) return
-    const [offset, length] = musical ? [0, buffer.duration] : clips[name]
+    if (name === 'menu') return song()
+    const buffer = buffers.crowd
+    if (!buffer || !clips[name]) return
+    const [offset, length] = clips[name]
     if (name === 'roar') {
       if (t - lastCheer < 3.3) return
       lastCheer = t
     }
     const src = ctx.createBufferSource(),
       gain = ctx.createGain()
-    const bus = musical ? 'music' : 'effects'
+    const bus = 'effects'
     src.buffer = buffer
     src.playbackRate.value = rate
     src.connect(gain).connect(buses[bus])
@@ -149,6 +203,37 @@ export function mixer(cfg) {
     bed?.()
     desired = name
     bed = name ? play(name, 1, 1, true) : null
+  }
+  // A separate, cancellable score for the arena reveal and tale of the tape.
+  function intro(scene, duration) {
+    if (!ctx) return
+    const tape = scene === 'Tape',
+      fly = scene === 'Fly'
+    const cues = [
+      play('roar', fly ? 0.54 : 0.38),
+      soundFX('effects', 0.19, 184, 43, 0.84),
+      soundFX('effects', 0.15, 3800, 185, 0.54, true),
+    ]
+    const beats = fly ? 2 : tape ? 8 : 6
+    for (let i = 0; i < beats; i++) {
+      const f = i / beats
+      const at = duration * (tape ? 1 - (1 - f) ** 1.4 : f)
+      cues.push(
+        soundFX('music', 0.068 + f * 0.045, 108, 47, 0.43, false, at),
+        soundFX('music', 0.036, 55, tape ? 58 : 54, 0.79, false, at + 0.043),
+        soundFX(
+          'effects',
+          0.04 + f * 0.045,
+          320 + f * 450,
+          120,
+          0.18,
+          true,
+          at,
+        ),
+      )
+    }
+    cues.push(soundFX('effects', 0.16, 240, 5400, 0.53, true, duration - 0.54))
+    return () => cues.forEach((stop) => stop?.())
   }
   function impact(e) {
     if (!e.force) return
@@ -185,6 +270,7 @@ export function mixer(cfg) {
     update,
     ambient,
     impact,
-    ready: () => !!(buffers.menu && buffers.crowd),
+    intro,
+    ready: () => !!(playlist.some((file) => buffers[file]) && buffers.crowd),
   }
 }

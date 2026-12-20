@@ -166,7 +166,7 @@ export const moves = {
   slam: [0.42, 0.85, 1.3, 16, 18, 'body'],
   shove: [0.15, 0.38, 1.3, 6, 0, ''],
   hammer: [0.23, 0.53, 1.5, 10, 13, 'head'],
-  submit: [0.35, 0.69, 1.5, 14, 0, ''],
+  submit: [0.39, 1.18, 1.5, 8, 0, ''],
   escape: [0.18, 0.37, 2, 6, 0, ''],
   reverse: [0.35, 0.65, 1.4, 13, 0, ''],
   pushOff: [0.22, 0.49, 2, 5, 0, ''],
@@ -353,6 +353,8 @@ function brain(level) {
     delay: rand(0.15, 0.6),
     bold: rand(0.3, 0.95),
     range: rand(-0.17, 0.19),
+    shotAt: rand(2, 6),
+    lockAt: 0,
     reserve: rand(16, 45),
     keys: [],
     read: { high: 0, kick: 0, shot: 0, head: 0 },
@@ -387,16 +389,39 @@ function think(s, a, t, dt) {
     chance = (p) => Math.random() < p,
     style = a.b.style
   const keyed = (key) => ({ keys, key })
+  const wrestler = style === 3
+  const canShoot = s.elapsed >= b.shotAt && a.stamina > 21 && t.pair < 0
   if (a.mode === 'clinch' && t.grapple) {
     if (chance(skill * 0.6)) return keyed('v')
     return keyed('j')
   }
-  if (a.mode === 'clinch')
-    return keyed(
-      a.grip === 2 ? 'b' : pick(['j', 'k', 'g', 'g', style === 3 ? 'g' : 'v']),
+  if (a.mode === 'clinch') {
+    if (
+      a.grip === 2 &&
+      s.elapsed >= b.shotAt &&
+      a.stamina > 25 &&
+      chance(wrestler ? 0.55 : 0.22)
     )
-  if (a.mode === 'top')
-    return keyed(chance(t.stamina < 36 ? 0.7 : 0.25) ? 'g' : 'j')
+      return keyed('b')
+    return keyed(pick(['j', 'k', 'k', 'g', 'v', wrestler ? 'g' : 'j']))
+  }
+  if (a.mode === 'top') {
+    if (a.move && a.phase < moves[a.move][1] - 0.17) return keyed()
+    if (t.danger > 0 && a.stamina > 9 && chance(0.82 + 0.15 * skill))
+      return keyed('g')
+    if (a.stamina < 29 || chance(0.15)) {
+      keys.push('lock')
+      b.delay = rand(0.45, 0.88)
+      return keyed()
+    }
+    if (s.elapsed >= b.lockAt && a.stamina > 29 && !t.danger && t.escape < 46) {
+      b.lockAt = s.elapsed + rand(4, 7)
+      if (chance((wrestler ? 0.48 : 0.28) + (t.stamina < 34 ? 0.19 : 0)))
+        return keyed('g')
+    }
+    if (!wrestler && !t.danger && chance(0.085)) return keyed('v')
+    return keyed('j')
+  }
   if (a.mode === 'bottom' || a.mode === 'caught') {
     if (chance(0.5)) keys.push(' ')
     return keyed(a.mode === 'bottom' && !a.danger && chance(0.25) ? 'b' : 'v')
@@ -460,6 +485,10 @@ function think(s, a, t, dt) {
   if (t.legs[t.lead] < 60) options += 'hhhh'
   if (hurt) options += 'kkuyj'
   if (d > 1.45) options += 'ltyhj'
+  if (!canShoot || d > 1.55 || !chance(wrestler ? 0.8 : 0.57))
+    options = options.replace(/b/g, 'k')
+  if (s.elapsed < b.shotAt || !chance(wrestler ? 0.9 : 0.73))
+    options = options.replace(/g/g, 'j')
   if (s.mode === 'bare')
     options = options.replace(/[gbhtly]/g, () => pick(['j', 'k', 'u', 'i']))
   if (s.mode === 'stand') options = options.replace(/[gb]/g, 'j')
@@ -588,7 +617,7 @@ function clear(a) {
   a.mode = 'free'
   a.pair = -1
   a.lift = a.posture = a.clasp = a.grapple = a.locked = 0
-  a.hold = a.grip = a.danger = a.escape = 0
+  a.hold = a.grip = a.danger = a.escape = a.pressure = 0
   a.move = ''
   a.buffer = 0
 }
@@ -606,6 +635,10 @@ function link(s, a, t, mode, other, duration) {
   a.mode = mode
   t.mode = other
   a.hold = t.hold = duration
+  if (mode === 'top' && a.ai) {
+    a.ai.lockAt = s.elapsed + rand(2.2, 4.3)
+    a.ai.shotAt = s.elapsed + rand(16, 27)
+  }
   a.pair = a.target = t.id
   t.pair = t.target = a.id
 }
@@ -697,7 +730,9 @@ function start(s, a, key, input = {}) {
   if (spec[4] && m !== 'slam') a.attempts++
   if (['shoot', 'trip'].includes(m) || (m === 'slam' && !finishingShot))
     a.takes++
-  if (m === 'submit') a.subs++
+  if (a.ai && ['shoot', 'slam', 'trip'].includes(m))
+    a.ai.shotAt = s.elapsed + (a.b.style === 3 ? rand(11, 18) : rand(18, 29))
+  if (m === 'submit' && !s.people[a.pair]?.danger) a.subs++
   a.seq++
   a.move = m
   a.phase = 0
@@ -740,7 +775,8 @@ function contact(s, a, t) {
     return
   }
   if (m === 'escape') {
-    a.danger = Math.max(0, a.danger - 36)
+    a.danger = Math.max(0, a.danger - 33)
+    if (!a.danger && t.ai) t.ai.lockAt = s.elapsed + rand(5, 9)
     a.escape += (32 + rand(0, 7)) * (t.locked ? 0.78 : 1)
     if (a.escape >= 95 || a.mode === 'caught') {
       release(s, a)
@@ -757,9 +793,13 @@ function contact(s, a, t) {
     return
   }
   if (m === 'submit') {
-    t.danger += 38 + (100 - t.stamina) * 0.15
-    t.stamina = Math.max(0, t.stamina - 9)
-    signal(s, t, 'Armbar')
+    // Isolate the arm first. Subsequent extensions depend on relative fatigue.
+    if (!t.danger) signal(s, t, 'Armbar')
+    t.danger += t.danger
+      ? clamp(19 + (a.stamina - t.stamina) * 0.052, 15, 23)
+      : 13
+    t.pressure = 2.15
+    t.stamina = Math.max(0, t.stamina - 4)
     if (t.danger >= 100) finish(s, a, t, 'Tap out')
     return
   }
@@ -1069,6 +1109,10 @@ export function step(s, inputs, dt = 1 / 60) {
     a.sway *= Math.exp(-dt * 7.8)
     a.stun = Math.max(0, a.stun - dt)
     if (!a.ko) a.down = Math.max(0, a.down - dt)
+    if (a.mode === 'bottom' && a.danger) {
+      a.pressure = Math.max(0, (a.pressure || 0) - dt)
+      if (!a.pressure) a.danger = Math.max(0, a.danger - dt * 10)
+    }
     a.hold -= dt
     if (a.pair !== -1 && a.hold <= 0) {
       const t = s.people[a.pair]

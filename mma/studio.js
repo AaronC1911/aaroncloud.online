@@ -1,4 +1,4 @@
-import { build, divisions, limits, ranges, styles } from './fight.js?v=4'
+import { build, divisions, limits, ranges, styles } from './fight.js?v=7'
 import {
   features,
   featureKey,

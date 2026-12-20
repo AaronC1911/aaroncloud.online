@@ -23,9 +23,9 @@ import {
   snapshot,
   clamp,
   limits,
-} from './fight.js?v=4'
-import { arena } from './arena.js?v=6'
-import { lobby, safeInput, decode } from './net.js?v=4'
+} from './fight.js?v=7'
+import { arena } from './arena.js?v=7'
+import { lobby, safeInput, decode } from './net.js?v=7'
 import {
   titles,
   pages,
@@ -36,9 +36,9 @@ import {
   changeFace,
   sync,
   roll,
-} from './studio.js?v=4'
+} from './studio.js?v=7'
 import { gestures } from './likeness.js?v=4'
-import { mixer } from './audio.js?v=4'
+import { mixer } from './audio.js?v=7'
 import {
   guide,
   gamepad,
@@ -56,7 +56,7 @@ import {
   win,
   judges,
   score,
-} from './broadcast.js?v=4'
+} from './broadcast.js?v=7'
 const $ = (id) => document.getElementById(id)
 const ui = $('menu')
 const views = { 0: 'Broadcast', 2: 'Eyes' },
@@ -701,7 +701,7 @@ let tab = 0,
   binding = ''
 const details = {
   master: 'Adjust all audio together.',
-  music: 'Menu and walkout music.',
+  music: 'Playlist and pre-fight score.',
   clicks: 'Clicks and page transitions.',
   effects: 'Impacts, horn, movement and crowd.',
   fov: 'Widen or narrow the broadcast camera.',
@@ -733,9 +733,9 @@ function options(i = tab) {
       volume('effects', 'Sound effects') +
       volume('clicks', 'Menu sounds') +
       '<h4>Music</h4>' +
-      toggle('menuMusic', 'Menu music') +
+      toggle('menuMusic', 'Music and intro score') +
       toggle('audio', 'Enable audio') +
-      '<p class="credit">Music · <a href="https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Complex.mp3" target="_blank" rel="noopener">The Complex</a> by Kevin MacLeod (incompetech.com) · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Edited loop</p>',
+      '<p class="credit">Music · <a href="https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Complex.mp3" target="_blank" rel="noopener">The Complex</a>, <a target="_blank" rel="noopener" href="https://incompetech.com/music/royalty-free/mp3-royaltyfree/Killers.mp3">Killers</a> and <a target="_blank" rel="noopener" href="https://incompetech.com/music/royalty-free/mp3-royaltyfree/Rhinoceros.mp3">Rhinoceros</a> by Kevin MacLeod (incompetech.com) · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Edited excerpts</p>',
     '<h4>Performance</h4>' +
       select('quality', 'Graphics quality', [
         'Low · laptop',
@@ -1285,10 +1285,9 @@ function nextScene(skip = false) {
     $('hud').hidden = !cfg.hud
     updateHUD()
   } else $('hud').hidden = true
-  sound.ambient(['Enter', 'Wait', 'Class'].includes(cur) ? 'crowd' : '')
+  sound.ambient(cur === 'Found' ? 'menu' : 'crowd')
   if (cur === 'Found') stinger = sound.play('found')
-  if (cur === 'Fly') stinger = sound.play('swoop')
-  if (cur === 'Tape' || cur === 'Wait') sound.ambient('menu')
+  if (['Fly', 'Enter', 'Tape'].includes(cur)) stinger = sound.intro(cur, duration)
   overlay(introScene(cur, s) + skipButton(), 'scene ' + cur)
   sceneTick(0)
 }
@@ -1331,6 +1330,7 @@ function fightPhase() {
     }
   } else if (cur) {
     if (cur === 'Count' || cur === 'Break') {
+      if (cur === 'Count') sound.play('roar', 0.56)
       sound.play('bell', cur === 'Break' ? 0.52 : 1)
     }
     cur = ''

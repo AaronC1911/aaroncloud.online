@@ -24,7 +24,7 @@ The browser simulation, 3D rigs and camera system run locally. The fight present
 - The simulation runs at fixed 60 Hz with momentum, inverse kinematics, paired grappling poses and a joint-constrained ragdoll. Low uses a painted audience, reduced resolution and simpler lighting. Higher presets add 3D spectators, effects and on High and Ultra, shadow maps and WebGL 2 multisampling.
 ## Audio
 
-[The Complex](https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Complex.mp3) by Kevin MacLeod (incompetech.com) is licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The track was edited, level-adjusted and looped for this game.
+[The Complex](https://incompetech.com/music/royalty-free/mp3-royaltyfree/The%20Complex.mp3), [Killers](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Killers.mp3) and [Rhinoceros](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Rhinoceros.mp3) by Kevin MacLeod (incompetech.com) are licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). The playlist uses edited, level-adjusted excerpts. The arena and comparison screens use crowd recordings and a synthesized percussion score.
 
 The music and fight effects preload separately. Autoplay restrictions may require a click or keypress before playback. Menu clicks and transitions are synthesized. Arena effects combine edited excerpts from the supplied recordings with generated impact sounds. Some crowd noise remains in individual samples. Music, effects and menu sounds have separate volume controls. Play continues if audio decoding is unavailable.
 

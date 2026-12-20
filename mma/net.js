@@ -1,4 +1,4 @@
-import { build, commands, held, moves, names } from './fight.js?v=4'
+import { build, commands, held, moves, names } from './fight.js?v=7'
 const prefix = 'aaroncloud-technicalmma-v4-'
 export function safeInput(data) {
   return {

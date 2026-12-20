@@ -1,7 +1,7 @@
 import { anatomy } from './anatomy.js?v=6'
 import { fist } from './equipment.js?v=6'
 import * as T from './lib/three.module.min.js'
-import { clamp, moves, strikingSide } from './fight.js?v=4'
+import { clamp, moves, strikingSide } from './fight.js?v=7'
 const V = (...a) => new T.Vector3(...a),
   up = V(0, 1, 0),
   sides = [-1, 1]
@@ -488,13 +488,69 @@ function surface(sections, n, point) {
   g.computeVertexNormals()
   return g
 }
+// Build all ringlets in one indexed mesh. Anchors follow the customized cap;
+// deterministic phase and pitch keep the cut stable across portrait rebuilds.
+function curls(cap) {
+  const roots = cap.getAttribute('position'),
+    points = [],
+    indices = []
+  const tau = Math.PI * 2
+  for (let row = 0; row < 7; row++) {
+    const count = [18, 21, 20, 17, 13, 8, 3][row]
+    for (let k = 0; k < count; k++) {
+      const seed = (row * 21 + k) * 2.39996
+      const col = Math.floor((72 * (k + 0.45 + 0.38 * Math.sin(3 * seed))) / count)
+      const base = V().fromBufferAttribute(roots, [2, 4, 6, 8, 10, 12, 15][row] * 72 + col)
+      const axis = V(base.x * 0.73, Math.max(0.015, base.y - 0.068), base.z * 0.76).normalize()
+      const tx = axis
+        .clone()
+        .cross(V(0, 0, 1))
+        .normalize()
+      const ty = axis.clone().cross(tx)
+      const rise = (0.036 + row * 0.004 + 0.011 * Math.cos(seed)) * Math.min(1, 0.55 + row * 0.3)
+      const spin = (0.98 + 0.38 * Math.sin(seed)) * (k % 2 ? -1 : 1)
+      const radius = 0.0175 + 0.004 * Math.cos(seed * 4)
+      const offset = points.length / 3
+      for (let j = 0; j <= 12; j++) {
+        const t = j / 12,
+          theta = seed + tau * spin * t
+        const radial = tx.clone().multiplyScalar(Math.cos(theta)).addScaledVector(ty, Math.sin(theta))
+        const center = base
+          .clone()
+          .addScaledVector(axis, rise * t - 0.012)
+          .addScaledVector(radial, radius * (1 - 0.22 * t))
+          .addScaledVector(tx, 0.022 * t * Math.sin(seed))
+        center.y -= 0.021 * t ** 4 * (0.8 + 0.5 * Math.cos(seed))
+        const thick = (0.01 + 0.003 * Math.sin(seed * 3)) * (1 - 0.91 * t ** 8)
+        for (let n = 0; n < 4; n++) {
+          const a = (n * tau) / 4
+          const p = center
+            .clone()
+            .addScaledVector(radial, thick * Math.cos(a))
+            .addScaledVector(axis, thick * Math.sin(a))
+          points.push(p.x, p.y, p.z)
+          if (j) {
+            const i = offset + j * 4 + n,
+              next = offset + j * 4 + ((n + 1) % 4)
+            indices.push(i - 4, i, next - 4, i, next, next - 4)
+          }
+        }
+      }
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+  g.setIndex(indices)
+  g.computeVertexNormals()
+  return g
+}
 function hairstyle(face, b, hair, accent) {
   const f = (k) => b[k] * 0.0001,
     depth = 0.144
   const cut = b.hair
   if (cut && cut !== 17) {
     const height = [
-      0, 0.095, 0.118, 0.093, 0.083, 0.112, 0.091, 0.079, 0.059, 0.153, 0.104, 0.115, 0.081, 0.117,
+      0, 0.095, 0.133, 0.093, 0.083, 0.112, 0.091, 0.079, 0.059, 0.153, 0.104, 0.115, 0.081, 0.117,
       0.133, 0.093, 0.083, 0.078,
     ][cut]
     // Shape the hairline separately from the crown so the back follows the skull.
@@ -505,7 +561,7 @@ function hairstyle(face, b, hair, accent) {
         const phi = Math.atan2(u, v)
         let ripple = Math.cos(phi * 18 + t * 4) + 0.52 * Math.sin(phi * 9 - t * 2)
         const front = Math.max(0, v)
-        if (cut === 2 || cut === 9) ripple += 2.8 * Math.sin(21 * phi + t * 15) * Math.cos(t * 37)
+        if (cut === 9) ripple += 2.8 * Math.sin(21 * phi + t * 15) * Math.cos(t * 37)
         if (cut === 12) ripple = 3 * Math.cos(218 * u * Math.cos(t * 1.57) + Math.sin(t * 18))
         if (cut === 3 || cut === 10)
           ripple -= 6 * front * Math.exp(-(((u - (cut === 3 ? 0.46 : 0)) / 0.11) ** 2))
@@ -559,6 +615,7 @@ function hairstyle(face, b, hair, accent) {
       face.add(m)
     }
     lock(cap)
+    if (cut === 2) lock(curls(cap))
     if ([4, 11, 15].includes(cut)) {
       const bun = cut === 4,
         long = cut === 11

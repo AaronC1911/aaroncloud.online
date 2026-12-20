@@ -7,7 +7,7 @@ import {
   scoreOf,
   moves,
   clamp,
-} from './fight.js?v=4'
+} from './fight.js?v=7'
 import { anatomy } from './studio.js?v=4'
 import { label } from './controls.js?v=4'
 export function time(v) {
