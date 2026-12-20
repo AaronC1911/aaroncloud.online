@@ -1,5 +1,5 @@
 import * as T from './lib/three.module.min.js'
-import { fighter, firstPersonArms } from './rig.js?v=4'
+import { fighter, firstPersonArms } from './rig.js?v=5'
 import { clamp, build } from './fight.js?v=4'
 const V = (...a) => new T.Vector3(...a)
 const pi = Math.PI
@@ -23,13 +23,14 @@ function mat(c, w) {
     c.lineWidth = line
     c.beginPath()
     for (let i = 0; i < 8; i++)
-      c.lineTo(
-        r * Math.sin(((i + 0.5) * pi) / 4),
-        r * Math.cos(((i + 0.5) * pi) / 4),
-      )
+      c.lineTo(r * Math.sin(((i + 0.5) * pi) / 4), r * Math.cos(((i + 0.5) * pi) / 4))
     c.closePath()
     c.stroke()
   }
+  c.clearRect(-6, -6, 12, 12)
+  path(6.36, '#1a1f2d', 0.08)
+  c.fillStyle = '#151b28'
+  c.fill()
   path(5.53, '#e81522', 0.19)
   c.fillStyle = '#e5e0da'
   c.fill()
@@ -42,7 +43,17 @@ function mat(c, w) {
   path(0.94, '#ffcb19', 0.023)
   c.fillStyle = '#ffce12'
   c.font = '900 .416px sans-serif'
-  c.fillText('TMMA', 0, 0.15)
+  c.fillText('TMMA', 0, 0.1)
+  c.font = 'italic 900 .105px sans-serif'
+  c.fillStyle = '#edf3ff'
+  c.fillText('FIGHT CHAMPIONSHIP', 0, 0.29)
+  path(1.29, '#222737', 0.049)
+  path(1.35, '#ec1f49', 0.025)
+  for (let j = 0; j < 24; j++) {
+    c.fillStyle = j % 3 === 0 ? '#cc1a44' : '#273044'
+    c.fillRect(-0.012, 1.41, 0.024, 0.12)
+    c.rotate(pi / 12)
+  }
   const logos = [
     'VOLT FANG',
     'COLD RIDGE',
@@ -100,16 +111,15 @@ function mesh(scene, g, m, x, y, z) {
   scene.add(o)
   return o
 }
-const unlit = (color, map = null) =>
-  new T.MeshBasicMaterial({ color, map, side: T.DoubleSide })
+const unlit = (color, map = null) => new T.MeshBasicMaterial({ color, map, side: T.DoubleSide })
 const teamColors = ['#1265ff', '#f70d43', '#d0fb48'].map((c) => unlit(c))
 function batch(scene, list, geo = cube) {
   const m = new T.InstancedMesh(geo, unlit('white'), list.length),
     o = new T.Object3D()
-  list.forEach(([x, y, z, w, h, d, col, theta = 0], i) => {
+  list.forEach(([x, y, z, w, h, d, col, theta = 0, roll = 0, pitch = 0], i) => {
     o.position.set(x, y, z)
     o.scale.set(w, h, d)
-    o.rotation.y = theta
+    o.rotation.set(pitch, theta, roll, 'YXZ')
     o.updateMatrix()
     m.setMatrixAt(i, o.matrix)
     m.setColorAt(i, new T.Color(col))
@@ -117,6 +127,157 @@ function batch(scene, list, geo = cube) {
   scene.add(m)
   return m
 }
+// Tables, access stairs, apron and overhead lighting share instanced batches.
+function ringside(scene, batch) {
+  const steel = [],
+    bulbs = [],
+    seats = [],
+    crowd = new T.Group()
+  scene.add(crowd)
+  mesh(
+    scene,
+    new T.CylinderGeometry(6.39, 6.44, 0.86, 8, 1, false, pi / 8),
+    new T.MeshStandardMaterial({ color: '#191e2b' }),
+    0,
+    -0.44,
+    0,
+  )
+  mesh(scene, new T.CylinderGeometry(14, 14, 0.1, 32), unlit('#111623'), 0, -0.94, 0)
+  const rail = '#596479',
+    black = '#151b26'
+  const fans = [[], [], []]
+  for (let side = 0; side < 8; side++) {
+    const a = (side * pi) / 4,
+      s = Math.sin(a),
+      c = Math.cos(a)
+    const put = (list, x, y, z, w, h, d, col, roll = 0, pitch = 0) =>
+      list.push([s * z + c * x, y, c * z - s * x, w, h, d, col, a, roll, pitch])
+    for (const y of [6.8, 7.12])
+      for (const r of [4.2, 4.48]) put(steel, 0, y, r, 2 * r * 0.831, 0.045, 0.045, rail)
+    for (let j = -5; j <= 5; j++) {
+      put(steel, j * 0.317, 6.96, 4.2, 0.028, 0.46, 0.032, rail, j % 2 ? 0.78 : -0.78)
+      if (j % 2 === 0) {
+        put(steel, j * 0.32, 6.62, 4.32, 0.23, 0.38, 0.25, black, 0, 0.39)
+        put(
+          bulbs,
+          j * 0.32,
+          6.435,
+          4.245,
+          0.198,
+          0.031,
+          0.212,
+          side % 2 ? '#f5faff' : '#bddfff',
+          0,
+          0.39,
+        )
+      }
+    }
+    for (const x of [-1.55, 1.55]) put(steel, x, 8, 4.36, 0.033, 1.94, 0.033, rail)
+    put(steel, 0, -0.06, 5.89, 4.91, 0.07, 0.12, rail)
+    if (side % 4 === 0) {
+      for (let k = 0; k < 4; k++) {
+        put(steel, 0, -0.2 - 0.21 * k, 6.06 + 0.24 * k, 1.65, 0.17, 0.33, black)
+        put(bulbs, 0, -0.123 - 0.21 * k, 6.22 + 0.24 * k, 1.65, 0.022, 0.018, '#8899b2')
+      }
+    } else {
+      put(steel, 0, -0.13, 6.38, 3.88, 0.083, 0.57, '#394158')
+      for (const x of [-1.7, 1.7]) put(steel, x, -0.51, 6.38, 0.067, 0.75, 0.48, black)
+      for (let j = -1; j <= 1; j++) {
+        const u = j * 1.15
+        put(steel, u, 0.026, 6.34, 0.39, 0.26, 0.035, black, 0, -0.27)
+        put(bulbs, u, 0.026, 6.362, 0.35, 0.22, 0.017, '#87b8dc', 0, -0.27)
+        put(steel, u, -0.35, 6.91, 0.46, 0.08, 0.47, black)
+        put(steel, u, -0.11, 7.11, 0.46, 0.5, 0.07, '#293043')
+      }
+    }
+    for (let j = 0; j < 5; j++) {
+      const r = 7.55 + j * 0.74,
+        y = 0.42 + j * 0.395
+      put(seats, 0, y - 0.59, r, r * 0.824, 0.42, 0.754, '#141b29')
+      for (let k = -Math.floor(r * 0.7); k <= Math.floor(r * 0.7); k++) {
+        const u = k * 0.546
+        if (Math.abs(u - 2.34) < 0.29) continue
+        put(seats, u, y + 0.05, r + 0.18, 0.46, 0.53, 0.081, '#26304a')
+        const seed = Math.abs(Math.sin((side * 863 + j * 31 + k) * 5.224)),
+          h = 0.87 + seed * 0.22
+        put(
+          fans[(k + 32 + j) % 3],
+          u,
+          y,
+          r,
+          0.95,
+          h,
+          0.94,
+          ['#89313c', '#355182', '#4d5263', '#9d8773', '#253453', '#796392'][Math.floor(seed * 5.999)],
+        )
+      }
+    }
+  }
+  batch(scene, steel)
+  batch(scene, bulbs)
+  const chairs = batch(scene, seats)
+  // A seated silhouette with shoulders, knees, hair and raised forearms.
+  function spectator(cheer) {
+    const pos = [],
+      colors = [],
+      idx = []
+    function shape(x, y, z, w, h, d, col, slant = 0) {
+      const start = pos.length / 3
+      for (const [height, size] of [
+        [0, 0.82],
+        [0.78, 1],
+        [1, 0.63],
+      ])
+        for (let i = 0; i < 4; i++) {
+          const t = (i * 2 * pi) / 4,
+            shade = height === 0 ? 0.48 : 1
+          pos.push(
+            x + slant * height + w * size * Math.sin(t),
+            y + h * height,
+            z + d * size * Math.cos(t),
+          )
+          colors.push(...col.map((v) => v * shade))
+          const n = start + i,
+            b = start + ((i + 1) % 4)
+          if (height === 0)
+            for (const m of [0, 4]) idx.push(n + m, b + m, n + 4 + m, n + 4 + m, b + m, b + m + 4)
+        }
+      idx.push(start + 8, start + 9, start + 10, start + 8, start + 10, start + 11)
+    }
+    const skin = [2.4, 1.55, 1.04],
+      cloth = [0.58, 0.59, 0.64]
+    shape(0, -0.14, 0, 0.23, 0.52, 0.14, cloth)
+    shape(0, 0.38, -0.024, 0.111, 0.212, 0.11, skin)
+    shape(0, 0.521, -0.01, 0.116, 0.091, 0.116, [0.19, 0.14, 0.14])
+    for (const i of [-1, 1]) {
+      shape(
+        i * 0.2,
+        cheer ? 0.29 : -0.065,
+        -0.052,
+        0.057,
+        cheer ? 0.46 : 0.34,
+        0.066,
+        skin,
+        i * (cheer ? 0.16 : 0.013),
+      )
+      if (cheer) shape(i * 0.106, -0.32, -0.144, 0.09, 0.27, 0.17, [0.13, 0.17, 0.25])
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    g.setIndex(idx)
+    return g
+  }
+  const normal = spectator(false)
+  fans.forEach((list, i) => {
+    const m = batch(crowd, list, i === 2 ? spectator(true) : normal)
+    m.material.vertexColors = true
+    m.material.color.setScalar(0.39)
+  })
+  crowd.userData.chairs = chairs
+  return crowd
+}
+
 function venue(scene) {
   const floor = mesh(
     scene,
@@ -130,10 +291,11 @@ function venue(scene) {
   )
   floor.rotation.x = -pi / 2
   floor.scale.set(12, 12, 1)
+  // Clip the corners to the octagonal apron.
+  floor.material.alphaTest = 0.5
   floor.material.color.set('#ede8e5')
   floor.receiveShadow = true
   const walls = [],
-    crowd = [],
     lights = [],
     detail = []
   const net = canvasMap(64, 64, fence)
@@ -181,29 +343,17 @@ function venue(scene) {
       mesh(wall, cube, unlit('#101527'), 0, y, 0).scale.set(4.25, 0.14, 0.135)
     const col = '#19151a'
     mesh(wall, cube, unlit('#59030b'), 0, 0.22, 0).scale.set(4.21, 0.15, 0.14)
-    mesh(
-      wall,
-      cube,
-      new T.MeshStandardMaterial({ color: col }),
-      2.11,
-      1.15,
-      0,
-    ).scale.set(0.24, 2.3, 0.24)
+    mesh(wall, cube, new T.MeshStandardMaterial({ color: col }), 2.11, 1.15, 0).scale.set(
+      0.24,
+      2.3,
+      0.24,
+    )
     const ad = mesh(scene, plane, unlit('white', leds), 12 * s, 3.52, 12 * c)
     ad.rotation.y = theta + pi
     ad.scale.set(9.96, 0.94, 1)
     for (let j = -5; j <= 5; j++) {
       const u = j * 0.86
-      lights.push([
-        12 * s + u * c,
-        4.17,
-        12 * c - u * s,
-        0.74,
-        0.045,
-        0.08,
-        '#ffdc68',
-        theta,
-      ])
+      lights.push([12 * s + u * c, 4.17, 12 * c - u * s, 0.74, 0.045, 0.08, '#ffdc68', theta])
       for (let k = 0; k < 3; k++)
         detail.push([
           10 * s + u * 0.72 * c,
@@ -216,48 +366,6 @@ function venue(scene) {
           theta,
         ])
     }
-    for (let j = 0; j < 8; j++) {
-      const r = 7 + j * 0.61,
-        y = 0.18 + j * 0.325
-      lights.push([
-        s * r,
-        y - 0.66,
-        c * r,
-        r * 0.826,
-        0.8,
-        0.64,
-        '#09080a',
-        theta,
-      ])
-      for (let k = -Math.floor(r * 0.77); k <= Math.floor(r * 0.77); k++) {
-        const u = k * 0.51,
-          cy = y + Math.random() * 0.2
-        crowd.push(
-          [
-            s * r + c * u,
-            cy,
-            c * r - s * u,
-            0.36,
-            0.58,
-            0.35,
-            ['#211e1d', '#39191c', '#2e2729', '#0c1940', '#544233'][
-              Math.floor(Math.random() * 5)
-            ],
-            theta,
-          ],
-          [
-            s * r + c * u,
-            cy + 0.37,
-            c * r - s * u,
-            0.18,
-            0.2,
-            0.19,
-            ['#896149', '#57362e', '#654035'][Math.abs(k + j) % 3],
-            theta,
-          ],
-        )
-      }
-    }
   }
   // A single baked tier keeps the small-device stands occupied without extra character rigs.
   const fans = canvasMap(1024, 256, (c, w, h) => {
@@ -267,9 +375,7 @@ function venue(scene) {
       for (let col = 0; col < 32; col++) {
         const x = (col + Math.random() * 0.55) * 33,
           y = 28 + row * 48 + Math.random() * 11
-        const skin = ['#915a43', '#7a4f3c', '#41221d', '#af7252'][
-          Math.floor(Math.random() * 4)
-        ]
+        const skin = ['#915a43', '#7a4f3c', '#41221d', '#af7252'][Math.floor(Math.random() * 4)]
         c.fillStyle = skin
         c.beginPath()
         c.ellipse(x, y, 7, 9, 0, 0, 2 * pi)
@@ -278,14 +384,9 @@ function venue(scene) {
         c.beginPath()
         c.arc(x, y - 3, 7, pi, 0)
         c.fill()
-        c.fillStyle = [
-          '#102044',
-          '#471416',
-          '#262225',
-          '#442929',
-          '#181619',
-          '#3d3b38',
-        ][Math.floor(Math.random() * 6)]
+        c.fillStyle = ['#102044', '#471416', '#262225', '#442929', '#181619', '#3d3b38'][
+          Math.floor(Math.random() * 6)
+        ]
         c.beginPath()
         c.ellipse(x, y + 32, 16, 23, 0, 0, 2 * pi)
         c.fill()
@@ -311,16 +412,9 @@ function venue(scene) {
   scene.add(seats)
   for (let i = 0; i < 8; i++) {
     const t = (i * pi) / 4,
-      seat = mesh(
-        seats,
-        plane,
-        unlit('white', fans),
-        9.45 * Math.sin(t),
-        1.39,
-        9.45 * Math.cos(t),
-      )
+      seat = mesh(seats, plane, unlit('white', fans), 8.34 * Math.sin(t), 1.55, 8.34 * Math.cos(t))
     seat.rotation.y = t + pi
-    seat.scale.set(7.86, 3.15, 1)
+    seat.scale.set(6.94, 3.2, 1)
   }
   const billboard = canvasMap(1024, 512, (ctx, w, h) => {
     ctx.fillStyle = '#080508'
@@ -350,15 +444,15 @@ function venue(scene) {
   return {
     seats,
     walls,
-    crowd: batch(scene, crowd, new T.SphereGeometry(0.67, 6, 5)),
+    crowd: ringside(scene, batch),
     detail: batch(scene, detail),
   }
 }
 export function arena(canvas) {
   const scene = new T.Scene(),
     cam = new T.PerspectiveCamera(43, 1, 0.035, 60)
-  scene.background = new T.Color('#070508')
-  scene.fog = new T.FogExp2('#050404', 0.038)
+  scene.background = new T.Color('#080e1c')
+  scene.fog = new T.FogExp2('#101932', 0.049)
   const environment = new T.Group()
   scene.add(environment, cam)
   const set = venue(environment),
@@ -442,9 +536,7 @@ export function arena(canvas) {
     set.detail.visible = q >= 2
     edge.visible = q >= 2
     rim.intensity = q ? 2.5 : 1.4
-    renderer.setPixelRatio(
-      Math.min([0.75, 1, 1.35, 1.75][q], devicePixelRatio * (q >= 2 ? 1.4 : 1)),
-    )
+    renderer.setPixelRatio(Math.min([0.75, 1, 1.35, 1.75][q], devicePixelRatio * (q >= 2 ? 1.4 : 1)))
     post?.dispose()
     post = null
     if (q >= 2 && renderer.capabilities.isWebGL2) {
@@ -522,36 +614,34 @@ export function arena(canvas) {
     studioLight.visible = menu || lineup
     const portraitLight = view === 'menu'
     // A strong overhead key in the portrait, a cool fill in the studio.
-    fill.intensity = portraitLight ? 0.56 : menu ? 1.08 : 1.85
+    fill.intensity = portraitLight ? 0.95 : menu ? 1.08 : 1.56
     fill.groundColor.setHex(portraitLight ? 0x8b3944 : 0xd2c8de)
-    rim.intensity = menu ? (portraitLight ? 4.3 : 5.1) : quality ? 2.5 : 1.4
+    rim.intensity = menu ? (portraitLight ? 3.45 : 3.4) : quality ? 2.5 : 1.4
     rim.color.setHex(portraitLight ? 0xffebdc : 0x709fff)
-    studioLight.intensity = portraitLight ? 1.4 : menu ? 3.25 : 2.65
+    studioLight.intensity = portraitLight ? 1.13 : menu ? 1.88 : 2.65
     set.crowd.visible = quality > 0 && cfg.crowd !== false
-    set.seats.visible = cfg.crowd !== false
+    set.crowd.userData.chairs.visible = quality > 0 || cfg.crowd === false
+    set.seats.visible = quality === 0 && cfg.crowd !== false
+    if (set.crowd.visible && !menu)
+      set.crowd.children.forEach((row, j) => {
+        row.position.y =
+          0.022 * Math.sin(s.elapsed * 3.72 + j * 2) + (j === 2 ? 0.067 * Math.min(1, shake * 9) : 0)
+      })
     set.detail.visible = quality >= 2 && cfg.glow !== false
-    renderer.shadowMap.enabled = main.castShadow =
-      quality >= 2 && cfg.shadows !== false
+    renderer.shadowMap.enabled = main.castShadow = quality >= 2 && cfg.shadows !== false
     edge.visible = quality >= 2 && cfg.glow !== false
-    main.intensity = portraitLight ? 6.38 : menu ? 4.45 : 3.23
+    main.intensity = portraitLight ? 3.6 : menu ? 2.8 : 2.65
     const winner = s.end?.winner ?? -1
-    const refLift = clamp(
-      (clock - (s.end?.reason === 'Judges’ decision' ? 4.9 : 1.2)) * 1.3,
-    )
+    const refLift = clamp((clock - (s.end?.reason === 'Judges’ decision' ? 4.9 : 1.2)) * 1.3)
     const rx = (a.x + t.x) / 2,
       rz = (a.z + t.z) / 2,
       rot = view === 'Replay' ? clock * 0.43 : orbit
-    ref.root.visible =
-      !menu && !['Tape', 'Podium', 'Wait', 'Class', 'Fly'].includes(view)
+    ref.root.visible = !menu && !['Tape', 'Podium', 'Wait', 'Class', 'Fly'].includes(view)
     if (ref.root.visible) {
       const ceremony = view === 'Win',
         stopping = view === 'Finish'
-      const x = ceremony
-        ? 0
-        : clamp(rx - Math.sin(rot) * (stopping ? 1.2 : 2.95), -3.56, 3.56)
-      const z = ceremony
-        ? 0
-        : clamp(rz - Math.cos(rot) * (stopping ? 1.2 : 2.95), -3.56, 3.56)
+      const x = ceremony ? 0 : clamp(rx - Math.sin(rot) * (stopping ? 1.2 : 2.95), -3.56, 3.56)
+      const z = ceremony ? 0 : clamp(rz - Math.cos(rot) * (stopping ? 1.2 : 2.95), -3.56, 3.56)
       ref.update(
         {
           ...a,
@@ -607,10 +697,7 @@ export function arena(canvas) {
             ? {
                 ...f,
                 preview: true,
-                guard:
-                  view === 'prep' && Math.sin(s.elapsed * 2.4) > 0.23
-                    ? 'high'
-                    : '',
+                guard: view === 'prep' && Math.sin(s.elapsed * 2.4) > 0.23 ? 'high' : '',
                 portrait: view === 'menu' || (view === 'build' && f.appearance),
               }
             : lineup
@@ -622,9 +709,7 @@ export function arena(canvas) {
                     view === 'Podium'
                       ? 0
                       : (i ? 1 : -1) *
-                        (view === 'Win'
-                          ? 0.97
-                          : -(cam.aspect < 1 ? 0.5 : 0.592 * cam.aspect)),
+                        (view === 'Win' ? 0.97 : -(cam.aspect < 1 ? 0.5 : 0.592 * cam.aspect)),
                   z: 0,
                   yaw: view === 'Tape' ? (i ? 0.14 : -0.14) : 0,
                   pace: 0,
@@ -639,14 +724,7 @@ export function arena(canvas) {
                   hurt: 0,
                   emote: 0,
                   gesture: view === 'Podium' ? f.gesture : 0,
-                  raise:
-                    i === winner
-                      ? view === 'Podium'
-                        ? 1
-                        : view === 'Win'
-                          ? refLift
-                          : 0
-                      : 0,
+                  raise: i === winner ? (view === 'Podium' ? 1 : view === 'Win' ? refLift : 0) : 0,
                   raiseSide: view === 'Win' ? (i ? -1 : 1) : undefined,
                 }
               : {
@@ -657,8 +735,7 @@ export function arena(canvas) {
                   rivalGrip: s.people[f.pair]?.grip || 0,
                   yaw: f.yaw + (s.people[f.pair]?.grip === 3 ? pi : 0),
                 },
-          s.elapsed +
-            (cinematic && !['Replay', 'Finish'].includes(view) ? clock : 0),
+          s.elapsed + (cinematic && !['Replay', 'Finish'].includes(view) ? clock : 0),
           dt,
         )
       r.marker.visible = !cinematic && s.people.length > 2 && !f.ko
@@ -706,13 +783,7 @@ export function arena(canvas) {
           : a.training
             ? 0.848
             : 0.713
-      const targetY = narrow
-        ? portrait
-          ? 0.4
-          : 0.21
-        : portrait
-          ? 0.565
-          : 0.505
+      const targetY = narrow ? (portrait ? 0.4 : 0.21) : portrait ? 0.565 : 0.505
       const frame = narrow ? (portrait ? 2.48 : framing * 3.18) : framing
       const y =
         (portrait
@@ -737,30 +808,15 @@ export function arena(canvas) {
         1000,
       )
     } else if (aerial) {
-      const yaw =
-          clock * 0.148 +
-          (view === 'Class' ? 0.68 : view === 'Enter' ? -1.1 : 0),
+      const yaw = clock * 0.148 + (view === 'Class' ? 0.68 : view === 'Enter' ? -1.1 : 0),
         r = view === 'Class' ? 9.2 : 12.4
-      eye.set(
-        r * Math.sin(yaw),
-        view === 'Class' ? 6.3 : 11.4,
-        r * Math.cos(yaw),
-      )
+      eye.set(r * Math.sin(yaw), view === 'Class' ? 6.3 : 11.4, r * Math.cos(yaw))
       focus.set(0, 0, 0)
       fov = cam.aspect < 1 ? 78 : 51
     } else if (lineup) {
-      eye.set(
-        0,
-        1.28,
-        view === 'Tape'
-          ? 2.94
-          : view === 'Win'
-            ? 4.53 - clamp(clock / 5) * 0.31
-            : 3.73,
-      )
+      eye.set(0, 1.28, view === 'Tape' ? 2.94 : view === 'Win' ? 4.53 - clamp(clock / 5) * 0.31 : 3.73)
       focus.set(0, view === 'Win' ? 0.92 : view === 'Tape' ? 1.19 : 1.06, 0)
-      fov =
-        cam.aspect < 1 ? (view === 'Win' ? 79 : view === 'Tape' ? 59 : 43) : 37
+      fov = cam.aspect < 1 ? (view === 'Win' ? 79 : view === 'Tape' ? 59 : 43) : 37
       if (cam.aspect < 1 && view === 'Tape') focus.y = 1.79
       if (cam.aspect < 1 && view === 'Podium') {
         eye.x = -0.38
@@ -779,28 +835,17 @@ export function arena(canvas) {
     } else if (view === 'Finish') {
       eye
         .copy(center)
-        .add(
-          V(
-            2.8 * Math.cos(clock * 0.73),
-            2 + clock * 0.77,
-            2.8 * Math.sin(clock * 0.73),
-          ),
-        )
+        .add(V(2.8 * Math.cos(clock * 0.73), 2 + clock * 0.77, 2.8 * Math.sin(clock * 0.73)))
       focus.copy(center)
       focus.y = 0.5
       fov = 53
     } else if (view === 'Replay') {
       const turn =
-        Math.atan2(a.z - t.z, t.x - a.x) +
-        (clock < 3.7 ? -0.83 + clock * 0.23 : 2.4 + clock * 0.14)
+        Math.atan2(a.z - t.z, t.x - a.x) + (clock < 3.7 ? -0.83 + clock * 0.23 : 2.4 + clock * 0.14)
       eye
         .copy(center)
         .add(
-          V(
-            Math.sin(turn) * 3.48,
-            ground ? 1.57 : 0.48 + Math.cos(clock) * 0.32,
-            Math.cos(turn) * 3.48,
-          ),
+          V(Math.sin(turn) * 3.48, ground ? 1.57 : 0.48 + Math.cos(clock) * 0.32, Math.cos(turn) * 3.48),
         )
       focus.copy(center)
       focus.y = ground ? 0.51 : 1.08
@@ -833,16 +878,10 @@ export function arena(canvas) {
       // Crossing the axis never triggers a sudden reverse shot.
       if (span > 0.46 && !team && a.mode !== 'clinch' && !ground) {
         const axis = Math.atan2(a.z - t.z, t.x - a.x)
-        const delta =
-          Math.atan2(
-            Math.sin(2 * (axis - orbit)),
-            Math.cos(2 * (axis - orbit)),
-          ) / 2
+        const delta = Math.atan2(Math.sin(2 * (axis - orbit)), Math.cos(2 * (axis - orbit))) / 2
         orbit += clamp(delta * dt * 4.75, -dt * 1.83, dt * 1.83)
       }
-      const distance = team
-        ? Math.max(4.8, span * 0.92)
-        : Math.max(ground ? 2.6 : 3.04, span * 0.73)
+      const distance = team ? Math.max(4.8, span * 0.92) : Math.max(ground ? 2.6 : 3.04, span * 0.73)
       eye.copy(center)
       eye.x += Math.sin(orbit) * distance
       eye.z += Math.cos(orbit) * distance
@@ -853,14 +892,7 @@ export function arena(canvas) {
       )
       focus.y = ground ? 0.49 : 0.92
     }
-    if (
-      !menu &&
-      !fp &&
-      !aerial &&
-      !lineup &&
-      view !== 'Break' &&
-      view !== 'Count'
-    ) {
+    if (!menu && !fp && !aerial && !lineup && view !== 'Break' && view !== 'Count') {
       focus.y += 0.115
       // Keep sightlines clear of the crowd when fighters reach the fence.
       const radius = Math.hypot(eye.x, eye.z)
@@ -881,10 +913,7 @@ export function arena(canvas) {
     const k =
       prevScene &&
       (prevScene === view ||
-        (!cinematic &&
-          prevScene !== 'Count' &&
-          prevScene !== 'Tape' &&
-          prevScene !== 'Break')) &&
+        (!cinematic && prevScene !== 'Count' && prevScene !== 'Tape' && prevScene !== 'Break')) &&
       prevScene !== 'menu' &&
       prevScene !== 'build' &&
       prevScene !== 'prep' &&
@@ -910,31 +939,22 @@ export function arena(canvas) {
       for (let i = 0; i < (cfg.spray === false ? 0 : quality * 4); i++)
         particles.push({
           p: V(f.x, f.mode === 'bottom' ? 0.36 : 1.46, f.z),
-          v: V(
-            Math.random() * 3 - 1.5,
-            Math.random() * 2,
-            Math.random() * 3 - 1.5,
-          ),
+          v: V(Math.random() * 3 - 1.5, Math.random() * 2, Math.random() * 3 - 1.5),
           life: 0.26,
         })
     }
     shake *= Math.exp(-dt * 17)
     cam.lookAt(look.x, look.y + Math.sin(s.elapsed * 112) * shake, look.z)
     if (aerial) cam.rotateZ(0.028 * Math.sin(clock * 0.77))
-    if (cfg.sway && a.hurt && !cinematic && !menu)
-      cam.rotateZ(Math.sin(s.elapsed * 8) * a.hurt * 0.021)
+    if (cfg.sway && a.hurt && !cinematic && !menu) cam.rotateZ(Math.sin(s.elapsed * 8) * a.hurt * 0.021)
     for (const wall of set.walls)
-      wall.visible =
-        aerial || view === 'Break' || wall.position.dot(cam.position) < 24.7
+      wall.visible = aerial || view === 'Break' || wall.position.dot(cam.position) < 24.7
     particles = particles.filter((o) => (o.life -= dt) > 0).slice(-64)
     fx.count = menu || lineup ? 0 : particles.length
     particles.forEach((o, i) => {
       o.v.y -= 6 * dt
       o.p.addScaledVector(o.v, dt)
-      fx.setMatrixAt(
-        i,
-        new T.Matrix4().makeScale(0.016, o.life * 0.17, 0.016).setPosition(o.p),
-      )
+      fx.setMatrixAt(i, new T.Matrix4().makeScale(0.016, o.life * 0.17, 0.016).setPosition(o.p))
     })
     fx.instanceMatrix.needsUpdate = true
     renderer.setRenderTarget(menu ? null : post)
@@ -947,10 +967,7 @@ export function arena(canvas) {
   function project(i) {
     if (!rigs[i]) return [0.5, 0.35]
     const p = rigs[i].face.getWorldPosition(V()).project(cam)
-    return [
-      clamp((1 + p.x) * 0.5, 0.14, 0.86),
-      clamp((1 - p.y) * 0.5 - 0.085, 0.16, 0.7),
-    ]
+    return [clamp((1 + p.x) * 0.5, 0.14, 0.86), clamp((1 - p.y) * 0.5 - 0.085, 0.16, 0.7)]
   }
   return { configure, reset, draw, resize, project, heading: () => heading }
 }
