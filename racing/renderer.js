@@ -120,7 +120,7 @@ const Scene = (() => {
       if(kind==9)c+=brake*vec3(.65,.35,.12);
       if((kind==12 || kind==13) && mod(uv.y+abs(uv.x)*.72,4.)<1.2)c=vec3(1.);
       if(kind==14)c=mix(vec3(.07),vec3(.99),mod(floor(uv.x/.75)+floor(uv.y/.75),2.));
-      result=vec4(mix(c,haze,fog*.94),1.);
+      result=vec4(mix(c,haze,fog),1.);
     }
   `;
   const shadowVertex =
@@ -250,7 +250,7 @@ const Scene = (() => {
       }
       lit=mix(lit,c,min(1.,emission));
       float fog=smoothstep(38.,358.,d);
-      result=vec4(mix(lit,haze,fog*.94),1.);
+      result=vec4(mix(lit,haze,fog),1.);
     }
   `;
   const skyVertex =
@@ -293,16 +293,21 @@ const Scene = (() => {
         c=mix(haze,vec3(.15,.28,.39),.38+.16*sin(a*24.));
         if(season==2. && r.y>peaks*.73 && r.y>.09)c=mix(haze,vec3(1.),.54);
       }
+      // Continue the same atmospheric haze beyond the last terrain tile.
+      // A fixed blue horizon leaves a visible seam on the sunset courses.
       if(r.y<.003) {
         c=mix(haze,vec3(.16,.37,.32),smoothstep(.0,.24,-r.y));
         if(season==1.) {
+          float distanceToWater=(eye.y+5.)/max(.001,-r.y);
+          float atmosphere=smoothstep(38.,358.,distanceToWater);
           c=mix(vec3(.19,.72,.82),vec3(.03,.28,.49),smoothstep(0.,.56,-r.y));
           #if QUALITY >= 1
-            vec2 water=eye.xz+r.xz*(eye.y+24.)/max(.001,-r.y);
+            vec2 water=eye.xz+r.xz*distanceToWater;
             float ripples=texture(grain,water*vec2(.035,.22)).g;
             c+=.14*(ripples-.4);
             c+=vec3(.92,.72,.38)*ripples*pow(max(dot(reflect(r,vec3(0.,1.,0.)),sun),0.),42.);
           #endif
+          c=mix(c,haze,atmosphere);
         }
       }
       result=vec4(c,1.);
