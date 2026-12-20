@@ -146,3 +146,40 @@ meter::-moz-meter-bar{background:var(--gold)}
  .collected{right:3%;top:calc(5% + 58px);font-size:13px;padding:6px 12px}
  #cue{max-width:80%;width:max-content}
 }
+#gear{display:inline-block;padding:.2em .4em;border:2px solid currentColor;margin-right:.4em;vertical-align:.4em}
+.help a{color:var(--gold)}
+#menu.workshop{background:linear-gradient(90deg,#050f20f7 3%,#071626ee 23%,#0b17291c 55%,transparent);padding:0 4vw}
+.workshop .panel{width:min(34vw,430px);padding:0 0 4vh}
+.workshop h1{font-size:clamp(43px,5.7vw,82px);margin-bottom:14px}
+.workshop nav{gap:0;justify-content:space-between;margin-bottom:3vh}
+.workshop nav button{font-size:clamp(15px,1.65vw,24px)}
+.workshop .garage{background:none;padding:0;text-align:left}
+.workshop .actions{margin:1.4vh 0}
+.workshop h3{font-size:clamp(28px,3.5vw,53px);line-height:1}
+.workshop .arrow{border:1px solid #ffffff66;width:1.16em;line-height:1.1}
+.swatches{display:flex;gap:8px;margin:2vh 0 3vh}
+.swatches button{height:22px;flex:1;transform:skew(-14deg);background:var(--paint);border:3px solid #0c1526}
+.swatches button[aria-pressed=true]{outline:2px solid white}
+.workshop .help{font-size:13px;line-height:1.42}
+.workshop .stat{grid-template-columns:90px 1fr 79px;gap:5px}
+@media(max-aspect-ratio:106/100){
+ #menu.workshop{background:linear-gradient(#07172cdb,transparent 22%,transparent 48%,#07162bf5 66%);align-items:center}
+ .workshop header{width:100%;padding:10px 0}
+ .workshop .panel{display:flex;flex-direction:column;width:min(96%,430px);margin:0;flex:1;padding-bottom:12px}
+ .workshop h1{display:none}
+ .workshop nav button{font-size:18px}
+ .workshop #page{margin-top:auto;padding-top:33vh}
+ .workshop .help{display:none}
+ .workshop h3{font-size:32px}
+ .workshop .swatches{margin:10px 3px}
+ .workshop .stat{margin:5px 0}
+ .garage .primary{margin-top:10px;font-size:20px;padding:12px}
+}
+@media(max-height:600px) and (min-aspect-ratio:106/100){
+ .workshop .help,.workshop h1{display:none}
+ .workshop .panel{width:36vw}
+ .workshop .stat{margin:4px 0;font-size:12px;grid-template-columns:71px 1fr 65px}
+ .workshop .primary{margin-top:7px;font-size:19px;padding:10px}
+ .workshop h3{font-size:24px}
+ .workshop .arrow{font-size:24px}
+}
