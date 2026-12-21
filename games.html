@@ -1,1 +1,102 @@
-<!doctype html><html lang="en"><head><title>AaronCloud — Games</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="assets/css/style.css?v=2"></head><body><header><div class="wrap nav"><a class="brand" href="index.html">Aaron<span>Cloud</span></a><nav><a href="index.html">Home</a><a href="games.html">Games</a><a href="about.html">About</a></nav><a class="nav-cta" href="geography.html">Play geography</a></div></header><main class="wrap"><section class="page-hero"><div class="eyebrow">Games & little projects</div><h1>Pick a game.<br><span class="shine">Give it a go.</span></h1><p>Explore the world or race the clock.</p></section><section class="section"><div class="cards"><a class="tile" href="geography.html"><h3>Geography quiz</h3><p>Click the country named on screen. Try the whole world or focus on a continent.</p><span class="arrow">Play geography ↗</span></a><a class="tile" href="racing.html"><h3>Slipstream</h3><p>Race the clock on ten scenic tracks. Beat target times, earn coins and unlock faster cars.</p><span class="arrow">Play Slipstream ↗</span></a><a class="tile" href="mma.html"><h3>Technical MMA</h3><p>Build your fighter and step into the cage for 3D mixed martial arts.</p><span class="arrow">Play Technical MMA ↗</span></a><div class="tile"><h3>Study tools</h3><p>School review and practice resources may go here too.</p><span class="arrow">Planned</span></div></div></section></main><footer><div class="wrap foot"><span>AaronCloud · Made for fun by Aaron</span><span>More little projects coming as I make them.</span></div></footer></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Games · AaronCloud</title>
+    <link rel="stylesheet" href="cloud.css" />
+    <script defer src="preview.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="line">
+        <a class="brand" href="index.html"
+          ><svg width="40" height="34" viewBox="0 0 42 34" fill="none">
+            <path
+              d="M12 28C0 28 0 12 11 12C14 -1 32 1 33 14C43 14 43 28 33 28H12Z"
+              stroke="#88a6ff"
+              stroke-width="3"
+            />
+            <path d="M14 24L21 11L28 24L21 21Z" fill="#c3afff" /></svg
+          >Aaron<span>Cloud</span></a
+        >
+        <nav>
+          <a href="index.html">Home</a><a href="games.html" aria-current="page">Games</a
+          ><a href="math.html">Study</a><a href="about.html">About</a>
+        </nav>
+      </div>
+    </header>
+    <main>
+      <small>ARCADE</small>
+      <h1>Games</h1>
+      <div class="grid">
+        <a class="game" href="racing.html"
+          ><div class="shot">
+            <img src="cards/race.webp" alt="" /><video
+              muted
+              loop
+              playsinline
+              preload="none"
+              data-src="cards/race.mp4"
+              aria-hidden="true"
+            ></video>
+          </div>
+          <div class="line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M3 18a10 10 0 1 1 18 0M12 15l5-7M5 18h14" />
+            </svg>
+            <div>
+              <h3>Slipstream</h3>
+              <span>Racing · 10 tracks</span>
+            </div>
+            <i>→</i>
+          </div></a
+        ><a class="game" href="mma.html"
+          ><div class="shot">
+            <img src="cards/mma.webp" alt="" /><video
+              muted
+              loop
+              playsinline
+              preload="none"
+              data-src="cards/mma.mp4"
+              aria-hidden="true"
+            ></video>
+          </div>
+          <div class="line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M8 2h8l6 6v8l-6 6H8l-6-6V8zM9 8l7 4-7 4z" />
+            </svg>
+            <div>
+              <h3>Technical MMA</h3>
+              <span>Combat · 3D</span>
+            </div>
+            <i>→</i>
+          </div></a
+        ><a class="game" href="geography.html"
+          ><div class="shot">
+            <img src="cards/world.webp" alt="" /><video
+              muted
+              loop
+              playsinline
+              preload="none"
+              data-src="cards/world.mp4"
+              aria-hidden="true"
+            ></video>
+          </div>
+          <div class="line">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path
+                d="M2 12a10 10 0 1 1 20 0a10 10 0 1 1-20 0M2 12h20M12 2q-10 10 0 20q10-10 0-20"
+              />
+            </svg>
+            <div>
+              <h3>Geography quiz</h3>
+              <span>Quiz · 196 countries</span>
+            </div>
+            <i>→</i>
+          </div></a
+        >
+      </div>
+    </main>
+  </body>
+</html>
